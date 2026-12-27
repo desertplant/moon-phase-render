@@ -5,6 +5,7 @@ and lighting directions. Blender supplies its own bpy, mathutils and NumPy.
 """
 
 import argparse
+import importlib.util
 import json
 import math
 from pathlib import Path
@@ -15,8 +16,14 @@ from mathutils import Matrix, Vector
 import numpy as np
 
 # The launcher keeps the caller's virtual environment out of Blender's lookup.
-# Add the package directory only after loading Blender's NumPy to avoid ABI conflicts.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# Load the sibling package only after Blender's NumPy to avoid ABI conflicts.
+# Its source directory is named src in a checkout and moon_phase_render when installed.
+spec = importlib.util.spec_from_file_location(
+    "moon_phase_render", Path(__file__).resolve().with_name("__init__.py"),
+)
+package = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = package
+spec.loader.exec_module(package)
 from moon_phase_render.assets import (
     DEFAULT_ELEVATION_SIZE, DEFAULT_MAP_SIZE, ELEVATIONS, PROFILES,
     get_profile, resolve_assets_dir,

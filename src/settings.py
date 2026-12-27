@@ -44,7 +44,11 @@ def save_settings(*, assets_dir=None, blender=None, reset=False):
         return {}
     values = read_settings()
     if assets_dir is not None:
-        values["assets_dir"] = str(Path(assets_dir).expanduser().resolve())
+        # ``resolve()`` canonicalizes Windows 8.3 path aliases (for example,
+        # ``RUNNER~1``), which changes the value users passed and can make a
+        # saved setting differ from the path used by the caller.  An absolute
+        # path is sufficient here; preserve the spelling of the existing path.
+        values["assets_dir"] = str(Path(assets_dir).expanduser().absolute())
     if blender is not None:
         values["blender"] = str(blender)
     if any(any(char in value for char in ("\n", "\r", "\0")) for value in values.values()):

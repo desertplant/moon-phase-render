@@ -16,7 +16,7 @@ class AssetTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="moon download ")
         self.addCleanup(temporary.cleanup)
-        self.directory = Path(temporary.name) / "maps"
+        self.directory = Path(temporary.name).resolve() / "maps"
         self.payloads = {assets.MAP_NAMES[0]: b"color fixture", assets.MAP_NAMES[1]: b"height fixture"}
         self.specs = tuple(assets.Asset(name, f"https://example.test/{name}", len(data),
                                        hashlib.sha256(data).hexdigest())

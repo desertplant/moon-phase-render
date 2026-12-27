@@ -337,7 +337,7 @@ python -m pip install -e ".[dev]"
 python -m unittest discover -s tests -v
 ```
 
-Editable installation makes source changes available without reinstalling. The tests use small local fixtures and subprocesses; running them requires no map downloads or Blender installation. Reference checks use the installed Astronomy Engine dependency. CI runs the same test suite on Linux, Windows and macOS.
+All package files live directly in `src/`; `pyproject.toml` maps that directory to the import name `moon_phase_render`. Editable installation makes source changes available without reinstalling. The tests use small local fixtures and subprocesses; running them requires no map downloads or Blender installation. Reference checks use the installed Astronomy Engine dependency. CI runs the same test suite on Linux, Windows and macOS.
 
 Build and check the source distribution and wheel with:
 

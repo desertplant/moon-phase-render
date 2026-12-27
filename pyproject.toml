@@ -18,10 +18,7 @@ moon-phase-render = "moon_phase_render.cli:main"
 [project.optional-dependencies]
 dev = ["build>=1.2", "twine>=6"]
 
-[tool.setuptools.packages.find]
-where = ["src"]
-include = ["moon_phase_render*"]
-
 [tool.setuptools]
-package-dir = {"" = "src"}
+packages = ["moon_phase_render"]
+package-dir = {"moon_phase_render" = "src"}
 include-package-data = false

@@ -35,7 +35,7 @@ class ApiTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="moon api ")
         self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
+        self.root = Path(self.temporary.name).resolve()
         self.maps = self.root / "surface maps"
         self.maps.mkdir()
         self.payloads = {name: name.encode() for name in MAP_NAMES}

@@ -13,7 +13,7 @@ class SettingsTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="moon settings ")
         self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
+        self.root = Path(temporary.name).resolve()
         self.path = self.root / "config.ini"
         config = patch.object(settings, "config_path", return_value=self.path)
         config.start()
