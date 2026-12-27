@@ -34,13 +34,13 @@ class AssetTests(unittest.TestCase):
 
     def test_setup_downloads_then_reuses_verified_maps_without_network(self):
         with patch.object(assets, "urlopen", side_effect=self.response) as fetch:
-            self.assertEqual(assets.setup_assets(self.directory), self.directory)
+            self.assertEqual(assets.setup_assets(self.directory), self.directory.resolve())
         self.assertEqual(fetch.call_count, 2)
         for name, data in self.payloads.items():
             self.assertEqual((self.directory / name).read_bytes(), data)
         with patch.object(assets, "urlopen", side_effect=AssertionError("unexpected network")):
             assets.setup_assets(self.directory)
-        self.assertEqual(assets.resolve_assets_dir(self.directory), self.directory)
+        self.assertEqual(assets.resolve_assets_dir(self.directory), self.directory.resolve())
 
     def test_force_downloads_even_when_cache_is_valid(self):
         with patch.object(assets, "urlopen", side_effect=self.response):
@@ -113,8 +113,8 @@ class AssetTests(unittest.TestCase):
     def test_explicit_directory_overrides_environment(self):
         configured = self.directory.parent / "configured"
         with patch.dict(os.environ, {assets.ASSET_ENV: str(configured)}):
-            self.assertEqual(assets.asset_directory(self.directory), self.directory)
-            self.assertEqual(assets.asset_directory(), configured)
+            self.assertEqual(assets.asset_directory(self.directory), self.directory.resolve())
+            self.assertEqual(assets.asset_directory(), configured.resolve())
 
     def test_platform_cache_paths(self):
         with patch.dict(os.environ, {"XDG_CACHE_HOME": "/custom-cache"}, clear=True):

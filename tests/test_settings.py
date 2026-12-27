@@ -25,17 +25,17 @@ class SettingsTests(unittest.TestCase):
         settings.save_settings(assets_dir=directory, blender=executable)
         saved = settings.read_settings()
         self.assertEqual(saved["blender"], executable)
-        self.assertEqual(saved["assets_dir"], str(directory))
+        self.assertEqual(saved["assets_dir"], str(directory.resolve()))
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(assets.asset_directory(), directory)
+            self.assertEqual(assets.asset_directory(), directory.resolve())
 
     def test_explicit_and_environment_paths_override_saved_settings(self):
         settings.save_settings(assets_dir=self.root / "configured")
         environment = self.root / "environment"
         explicit = self.root / "explicit"
         with patch.dict(os.environ, {assets.ASSET_ENV: str(environment)}):
-            self.assertEqual(assets.asset_directory(), environment)
-            self.assertEqual(assets.asset_directory(assets_dir=explicit), explicit)
+            self.assertEqual(assets.asset_directory(), environment.resolve())
+            self.assertEqual(assets.asset_directory(assets_dir=explicit), explicit.resolve())
 
     def test_reset_repairs_invalid_config_without_removing_maps(self):
         self.path.write_text("[invalid configuration")
