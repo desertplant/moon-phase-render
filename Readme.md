@@ -1,6 +1,6 @@
 # Moon Phase Render
 
-This command-line tool and Python API can be used to generate rendered images of the Moon and astronomical information, including its phase, position and distance from Earth. The images are created by calculating the Moon's position for a given date and time and rendering its surface and illumination using elevation and color maps provided by NASA.
+Render the Moon for a date and time using a command-line tool or Python API. Blender creates the image from NASA elevation and color maps, with a JSON sidecar recording the Moon's phase, position and distance from Earth.
 
 <img src="examples/2026-12-27.png" width="240" alt="A rendering of the waning gibbous Moon on 27 December 2026">
 
@@ -8,7 +8,7 @@ This command-line tool and Python API can be used to generate rendered images of
 
 ## Install and set up
 
-You will need [Python 3.14 or newer](https://www.python.org/downloads/) with pip and a separate installation of [Blender 5.x](https://www.blender.org/download/). The Python dependency, `astronomy-engine`, is declared in [pyproject.toml](pyproject.toml) and installed automatically by pip. Blender includes the Python and NumPy modules used for rendering.
+You will need [Python 3.14 or newer](https://www.python.org/downloads/) with pip and a separate installation of [Blender 5.x](https://www.blender.org/download/). Pip installs the `astronomy-engine` dependency automatically.
 
 Clone this repository, or download and extract it using **Code → Download ZIP**. Open a terminal in the project folder and install into the Python environment you want to use:
 
@@ -19,23 +19,10 @@ moon-phase-render
 
 Use `python3` instead of `python` if that is how Python is named on your system, or `py -3.14` on Windows. You can also run the tool as `python -m moon_phase_render` if the installed command is not on your PATH.
 
-After updating the project files, reinstall into the same Python environment that runs your script:
-
-```bash
-python -m pip install --upgrade .
-python -m moon_phase_render --version
-```
-
-If an example raises `TypeError: render_moon() got an unexpected keyword argument 'offline'`, Python is importing an older installed copy. Reinstall using your script's Python interpreter, then restart any running Python session or notebook. Check the imported copy with `python -c "import moon_phase_render; print(moon_phase_render.__file__)"`.
-
-A new virtual environment is optional. You can install directly into a Python environment that allows pip installs, or use an existing environment. If pip reports `externally-managed-environment`, use an isolated environment such as the optional one below.
-
 <details>
 <summary>Optional: create a virtual environment</summary>
 
-The environment folder is called `.moon-env`. You can choose another folder name; `venv` in `python3 -m venv` is Python's module name and stays the same.
-
-On Linux or macOS, create and activate it from the project folder, then install and run the tool:
+On Linux or macOS:
 
 ```bash
 python3 -m venv .moon-env
@@ -44,21 +31,7 @@ python -m pip install .
 moon-phase-render
 ```
 
-Only run the activation command if creation succeeds. If Debian or Ubuntu reports that `ensurepip is not available` and asks for `python3.14-venv`, install that support package first:
-
-```bash
-sudo apt install python3.14-venv
-python3 -m venv .moon-env
-source .moon-env/bin/activate
-python -m pip install .
-moon-phase-render
-```
-
-Use the package name printed in your error if it differs. A failed creation can leave a partial folder without `bin/activate`; retry creation after installing the support package.
-
-Activation applies to the current terminal. In a new terminal, run `source .moon-env/bin/activate` again from the project folder. Use `deactivate` to leave the environment.
-
-On Windows, you can use the environment directly without activating it:
+On Windows:
 
 ```powershell
 py -3.14 -m venv .moon-env
@@ -70,27 +43,7 @@ py -3.14 -m venv .moon-env
 
 The first render downloads the default 2k map set, which uses **4.4 MiB**. Later renders reuse verified cached maps without accessing the network. Missing or damaged files are downloaded automatically. `setup-assets` is optional if you want to download maps ahead of time. Add `--offline` to use local maps only and fail if any are missing. If Blender cannot be found, provide its path with `--blender /path/to/blender`, or save it with `config --blender`.
 
-The launcher keeps the CLI's virtual environment out of Blender's Python lookup so Blender can find its own NumPy. If an older installation fails with `ModuleNotFoundError: No module named 'numpy'` inside `_blender.py` after activation, reinstall from the updated project folder with `python -m pip install .`. You can also leave the environment with `deactivate` and run `.moon-env/bin/moon-phase-render` directly.
-
-Rendering has been tested on Linux with Blender 5.0.1. Windows cache paths, configuration and Blender discovery are covered by tests, but native Windows and macOS rendering still need a full Blender check.
-
-## Progress while you wait
-
-Both the CLI and Python rendering API show progress on standard error by default. You will see the Moon calculation, selected map cache, cache verification, files being downloaded, Blender startup, map loading, terrain construction, rendering and final PNG validation. Download bars show percent, transferred/total MiB, average speed and an estimated time remaining. Cached-file verification also shows byte progress. Small operations may finish before an intermediate update is needed.
-
-During a connection wait or a long Blender operation, an elapsed-time message appears after about five seconds without output, and repeats while waiting. Blender's own render updates are streamed as they arrive. Percentages describe each file's bytes; the overall render has no reliable percentage or ETA.
-
-Use the API normally to see progress:
-
-```python
-from moon_phase_render import render_moon
-
-result = render_moon(date="2024-02-13", width=1024)
-```
-
-Pass `log=None` (or `False`) to either render function or `setup_assets` for silence. Pass an open text stream, such as a log file or `io.StringIO()`, to collect the same messages elsewhere. `log=True` uses the current `sys.stderr`.
-
-For quiet CLI operation, use `moon-phase-render --quiet` or `moon-phase-render setup-assets --quiet`. Errors are still reported, and `--state-only` keeps standard output as JSON. Ctrl+C cancels the operation, stops Blender and removes temporary download files.
+Progress is shown by default. Use `--quiet` on the CLI or `log=None` in Python to hide it; pass a text stream as `log` to redirect it. Errors are still reported.
 
 ## Map detail and image size
 
@@ -129,9 +82,7 @@ Image widths from **4 to 65,536 pixels** are accepted, following Blender's rende
 | 32768 × 32768 | 4 GiB |
 | 65536 × 65536 | 16 GiB |
 
-Very large renders need substantial additional working memory. Maximum-size renders have not been benchmarked here; the useful detail still depends on the selected maps and terrain mesh.
-
-PNG files are compressed, so their size varies with phase and surface detail. You will also need space for the Blender installation and memory for rendering. Higher-resolution maps add detail, but the terrain mesh remains unchanged.
+Large renders require additional working memory. PNG size varies with phase and surface detail; higher-resolution maps add source detail without changing the terrain mesh.
 
 ## Cache and saved settings
 
@@ -224,7 +175,7 @@ print(json.dumps(state, indent=2, allow_nan=False))
 write_state("moon.json", state)
 ```
 
-The date input is named `date` in both `calculate_state` and `render_moon`, matching the CLI's `--date` option. Both accept an aware `datetime`, an ISO date, an ISO timestamp with seconds, or `None` for now. Date-only strings use noon UTC; timestamps without a timezone use UTC and retain their supplied time. Naive `datetime` objects and leap-second notation are rejected.
+Naive `datetime` objects and leap-second notation are rejected.
 
 ### Render previously saved JSON
 
