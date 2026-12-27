@@ -1,0 +1,47 @@
+# Local Python environments
+.venv/
+.moon-env/
+venv/
+env/
+.env
+.env.*
+
+# Bytecode, builds and package metadata
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+pip-wheel-metadata/
+
+# Test, coverage and tool caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Downloaded maps, render output and interrupted operations
+maps/
+moon-maps/
+renders/
+*.log
+.moon-phase-render-*/
+.moon-phase-render-maps-*/
+.moon-phase-render-state-*.tmp
+.lroc_color_*-*.part
+.ldem_*-*.part
+
+# Local editor and operating-system files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini

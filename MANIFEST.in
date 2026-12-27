@@ -1,0 +1,3 @@
+include Readme.md How-it-works.md PyPI.rst LICENSE
+recursive-include examples *.png
+recursive-include tests *.py
