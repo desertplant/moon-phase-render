@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "moon-phase-render"
-version = "0.4.0"
+version = "0.5.0"
 description = "Render Moon phases for a date and time locally with NumPy and Pillow, or optionally Blender"
 readme = "PyPI.rst"
 requires-python = ">=3.10"

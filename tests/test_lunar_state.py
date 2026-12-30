@@ -280,10 +280,10 @@ class LocationTests(VectorAssertions):
                 vector = astro.Equator(astro.Body.Moon, time, observer, False, False).vec
                 forward = lunar.normalize((vector.x, vector.y, vector.z))
                 self.assertVectorAlmostEqual(state["sky_basis"][2], forward, delta=1e-12)
-                self.assertAlmostEqual(state["earth_distance_km"], vector.Length() * AU_KM, delta=1e-7)
+                self.assertAlmostEqual(state["observer_distance_km"], vector.Length() * AU_KM, delta=1e-7)
                 zenith = astro.RotateVector(astro.Rotation_HOR_EQJ(time, observer), astro.Vector(0, 0, 1, time))
                 self.assertGreater(lunar.dot(state["sky_basis"][1], (zenith.x, zenith.y, zenith.z)), 0)
-                self.assertEqual(state["schema_version"], 2)
+                self.assertEqual(state["schema_version"], 3)
                 self.assertEqual(state["geometry"], "geometric_topocentric_common_instant")
                 self.assertEqual(state["north_reference"], "local_zenith")
                 self.assertEqual(state["location"], list(location))
@@ -296,18 +296,25 @@ class LocationTests(VectorAssertions):
         self.assertEqual(default["schema_version"], 1)
         self.assertNotIn("location", default)
         self.assertEqual(default["sun_direction"], local["sun_direction"])
-        self.assertNotEqual(default["earth_direction"], local["earth_direction"])
+        for field in ("earth_direction", "earth_distance_km", "sub_earth", "axis_position_angle_deg"):
+            self.assertEqual(default[field], local[field])
+        self.assertNotEqual(default["observer_direction"], local["observer_direction"])
+        self.assertNotEqual(default["observer_distance_km"], local["observer_distance_km"])
+        self.assertNotEqual(default["sub_observer"], local["sub_observer"])
+        self.assertNotEqual(default["axis_image_angle_deg"], local["axis_image_angle_deg"])
         self.assertNotEqual(default["camera_up"], local["camera_up"])
 
     def test_invalid_locations_and_tampered_states_are_rejected(self):
         for value in (True, "52,13", (), (1,), (1, 2, 3), (91, 0), (0, 181),
-                      (float("nan"), 0), (0, float("inf")), (True, 0)):
+                      (float("nan"), 0), (0, float("inf")), (True, 0), (10**400, 0)):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 lunar.calculate_state("2026-12-28", location=value)
         state = lunar.calculate_state("2026-12-28", location=(52.52, 13.405))
         for key, value in (("schema_version", 1), ("geometry", "geometric_geocentric_common_instant"),
                            ("location", None), ("location", [91, 0]), ("north_reference", "J2000"),
-                           ("sky_basis", [[1, 0, 0]] * 3)):
+                           ("sky_basis", [[1, 0, 0]] * 3), ("observer_direction", [0, 0, 0]),
+                           ("observer_distance_km", -1), ("sub_observer", None),
+                           ("axis_image_angle_deg", float("nan"))):
             changed = copy.deepcopy(state)
             changed[key] = value
             with self.subTest(key=key), self.assertRaises(ValueError):

@@ -49,6 +49,10 @@ moon-phase-render --date 2026-12-27T15:46:00Z --offline --output moon.png
 
 Progress goes to standard error. Use `--quiet` on the CLI or `log=None` in Python to hide it. Errors are still reported.
 
+Version 0.5 adds latitude/longitude views and explicit observer fields for
+applications using the Python API. See [view from a location](#view-from-a-latitude-and-longitude).
+For installation from PyPI, use `python -m pip install moon-phase-render`.
+
 ## Choosing a renderer
 
 NumPy runs in your Python process. To use the previous Cycles renderer, install [Blender 5.x](https://www.blender.org/download/) separately and select it explicitly:
@@ -217,13 +221,19 @@ zenith/nadir, where local up is ambiguous, a stable celestial-axis fallback is
 used. Refraction, light-time corrections and eclipses are not modeled.
 
 The square view spans 2.1 lunar radii, so the reference disk fills about 95.2%
-of its width. `earth_distance_km`, `earth_direction` and `sub_earth` refer to the
-chosen observer in a local state. `axis_position_angle_deg` uses the selected
-image-up reference. Geocentric JSON retains schema version 1; local states use
-version 2 with `location` and `north_reference="local_zenith"` (or
-`"J2000_fallback"` at a degenerate zenith/nadir). `sky_basis` provides J2000 unit
-vectors in image-right, up, toward-Moon order for applications drawing a sky
-around the disk. Existing geocentric version-1 JSON remains accepted.
+of its width. `observer_direction`, `observer_distance_km` and `sub_observer`
+describe the selected observer in both modes. `earth_direction`,
+`earth_distance_km`, `sub_earth` and `axis_position_angle_deg` always describe
+Earth's center and celestial-north reference. `axis_image_angle_deg` describes
+the pole's angle in the chosen image, while `illumination_fraction` describes
+the selected observer's view.
+
+Geocentric JSON retains schema version 1. New local states use version 3 with
+`location` and `north_reference="local_zenith"` (or `"J2000_fallback"` at a
+degenerate zenith/nadir). `sky_basis` provides J2000 unit vectors in image-right,
+up, toward-Moon order for applications drawing a sky around the disk. Existing
+version-1 geocentric and experimental version-2 local JSON remain accepted for
+replay; version 2 used the older Earth-field names for the observer.
 
 ### Print or save JSON without an image
 

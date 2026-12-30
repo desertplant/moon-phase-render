@@ -231,7 +231,7 @@ def main(argv=None):
     scene = configure_scene(options.width, options.transparent_background == "true")
     create_moon(directory, profile)
     print("Positioning camera and sunlight from Moon state", flush=True)
-    add_camera(scene, Vector(state["earth_direction"]), Vector(state["camera_up"]))
+    add_camera(scene, Vector(state.get("observer_direction", state["earth_direction"])), Vector(state["camera_up"]))
     add_sun(Vector(state["sun_direction"]), state["illumination_fraction"])
     scene.render.filepath = str(output)
     print(f"Rendering {options.width} x {options.width} PNG ({SAMPLES} samples); Blender progress follows", flush=True)

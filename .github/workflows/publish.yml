@@ -1,0 +1,53 @@
+name: Publish renderer
+
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: Package index
+        required: true
+        type: choice
+        default: testpypi
+        options: [testpypi, pypi]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - run: python -m pip install '.[dev]'
+      - run: python -m unittest discover -s tests -v
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+      - run: python -m pip install --force-reinstall --no-deps dist/*.whl
+      - run: python -m moon_phase_render --offline --location 52.52 13.405 --date 2026-12-27T15:46:00Z --width 128 --output /tmp/moon.png
+      - uses: actions/upload-artifact@v5
+        with:
+          name: renderer-distributions
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.repository }}
+      url: ${{ inputs.repository == 'pypi' && 'https://pypi.org/p/moon-phase-render' || 'https://test.pypi.org/p/moon-phase-render' }}
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: renderer-distributions
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: ${{ inputs.repository == 'pypi' && 'https://upload.pypi.org/legacy/' || 'https://test.pypi.org/legacy/' }}

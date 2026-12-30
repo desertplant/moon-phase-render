@@ -66,7 +66,7 @@ longitude = atan2(y, x)
 latitude  = asin(z)
 ```
 
-We save these angles in degrees as `sub_earth`; for a location-based state this field is the sub-observer point. Applying the same equations to the Sun direction gives `sub_solar`, the location where the Sun is directly overhead.
+We save these angles in degrees as `sub_earth` for Earth's center. `sub_observer` applies the same equations to the selected observer, including a surface location when supplied. Applying the same equations to the Sun direction gives `sub_solar`, the location where the Sun is directly overhead.
 
 The terrain stays fixed in the scene. We move the camera around it according to `e`. Turning the texture again by the sub-Earth angles would apply the same viewing change twice.
 
@@ -105,9 +105,9 @@ right = up × e
 
 The subtraction projects north onto the image plane; `×` denotes a cross product. Together, `right`, `up` and `e` form the camera basis. The camera looks toward the Moon along `−e`, with celestial north upward. This also fixes which screen side contains the bright limb.
 
-We save the lunar pole's position angle relative to that north direction as `axis_position_angle_deg`, measured toward celestial east, which is image left. Because lunar north is `(0, 0, 1)` in this frame, the calculation is `atan2(−right.z, up.z)`, converted to degrees. The camera uses the direction vectors directly; this reported angle is another way to describe the orientation. With a location, the angle is relative to local image-up rather than celestial north.
+We save the lunar pole's celestial-north position angle as `axis_position_angle_deg`, measured toward celestial east, which is image left for the default view. `axis_image_angle_deg` records the angle relative to the selected image-up direction. Because lunar north is `(0, 0, 1)` in this frame, the calculation is `atan2(−right.z, up.z)`, converted to degrees. The camera uses the observer direction and camera-up vectors directly; the image angle is another way to describe the orientation. Earth-centered position and distance fields remain geocentric when a local observer is selected.
 
-The state also includes `sky_basis`: J2000 unit vectors in image-right, up, toward-Moon order. This lets a wallpaper or chart use exactly the same camera. Local states record `location`, `north_reference="local_zenith"` and schema version 2; old geocentric version-1 states remain accepted. At a degenerate zenith/nadir the stable celestial-axis fallback is recorded as `north_reference="J2000_fallback"`.
+The state also includes `sky_basis`: J2000 unit vectors in image-right, up, toward-Moon order. This lets a wallpaper or chart use exactly the same camera. Local states record `location`, `north_reference="local_zenith"` and schema version 3. Explicit `observer_direction`, `observer_distance_km` and `sub_observer` fields describe that view; old geocentric version-1 and experimental local version-2 states remain accepted for replay. At a degenerate zenith/nadir the stable celestial-axis fallback is recorded as `north_reference="J2000_fallback"`.
 
 ## Turning maps into terrain
 

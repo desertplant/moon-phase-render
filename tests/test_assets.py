@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+from itertools import count
 import os
 from pathlib import Path
 import tempfile
@@ -51,8 +52,10 @@ class AssetTests(unittest.TestCase):
 
     def test_download_progress_and_cached_verification_are_visible(self):
         log = io.StringIO()
-        with patch.object(assets, "urlopen", side_effect=self.response):
-            assets.setup_assets(self.directory, log=log)
+        # Tiny fixtures may finish within a single Windows clock tick.
+        with patch("moon_phase_render.progress.time.monotonic", side_effect=count(step=.25)):
+            with patch.object(assets, "urlopen", side_effect=self.response):
+                assets.setup_assets(self.directory, log=log)
         for message in ("Maps to download: 2/2", "Connecting to", "Downloading", "[####################]",
                         "100.0%", "MiB/s", "ETA", "Checking downloaded size and SHA-256", "download verified"):
             self.assertIn(message, log.getvalue())

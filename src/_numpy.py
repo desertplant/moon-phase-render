@@ -110,8 +110,9 @@ def render(state, width, color_path, elevation_path, transparent_background):
             raise ValueError(f"Invalid lunar elevation range: {elevation_path}")
         relief = np.asarray(src.resize((MESH_SEGMENTS, MESH_RINGS), Image.Resampling.BOX))
 
-    earth, up, sun = (np.array(state[k], np.float32)
-                      for k in ("earth_direction", "camera_up", "sun_direction"))
+    # Version 1/2 saved states predate explicit observer fields.
+    earth = np.array(state.get("observer_direction", state["earth_direction"]), np.float32)
+    up, sun = (np.array(state[k], np.float32) for k in ("camera_up", "sun_direction"))
     right = np.cross(up, earth)
     energy = sunlight_energy(state["illumination_fraction"]) / np.pi
     rgba = np.zeros((width, width, 4), np.uint8)

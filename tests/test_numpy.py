@@ -93,6 +93,19 @@ class NumPyTests(unittest.TestCase):
         with Image.open(self.out) as saved:
             self.assertEqual(saved.tobytes(), image.tobytes())
 
+    def test_previous_local_schema_replays_with_the_same_camera(self):
+        state = moon.calculate_state(self.date, location=(52.52, 13.405))
+        legacy = json.loads(json.dumps(state))
+        legacy["schema_version"] = 2
+        for old, new in (("earth_direction", "observer_direction"),
+                         ("earth_distance_km", "observer_distance_km"),
+                         ("sub_earth", "sub_observer"),
+                         ("axis_position_angle_deg", "axis_image_angle_deg")):
+            legacy[old] = legacy.pop(new)
+        expected = moon.render_image(state=state, width=97, offline=True, log=None)
+        image = moon.render_image(state=legacy, width=97, offline=True, log=None)
+        self.assertEqual(image.tobytes(), expected.tobytes())
+
     def test_invalid_location_or_state_combination_fails_before_maps(self):
         state = moon.calculate_state(self.date)
         invalid = [dict(location=v) for v in (1, "Berlin", [], [1], [91, 0], [0, -181],

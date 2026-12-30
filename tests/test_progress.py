@@ -14,6 +14,16 @@ from moon_phase_render import api, progress
 
 
 class ProgressTests(unittest.TestCase):
+    def test_instant_transfer_reports_completion_without_rate_or_eta(self):
+        log = io.StringIO()
+        with patch.object(progress.time, "monotonic", return_value=42):
+            with progress.Activity(log, "Downloading map") as activity:
+                activity.advance(128, 128, transfer=True)
+        self.assertIn("[####################] 100.0%", log.getvalue())
+        self.assertIn("Done: Downloading map", log.getvalue())
+        self.assertNotIn("MiB/s", log.getvalue())
+        self.assertNotIn("ETA", log.getvalue())
+
     def test_idle_operation_reports_elapsed_time_and_stops_on_exit(self):
         heartbeat = threading.Event()
 

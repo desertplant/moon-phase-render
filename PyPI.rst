@@ -11,7 +11,9 @@ same interpreter as your script. Restart an existing Python session afterward.
 Quick start
 -----------
 
-After installing the package, render an image with::
+Install the package and render an image with::
+
+    python -m pip install moon-phase-render
 
     moon-phase-render --offline --date 2024-02-13T00:00:00Z --width 1024
 
@@ -91,8 +93,11 @@ and west negative::
 The observer is at sea level, with topocentric parallax and local zenith up.
 Do not combine ``location`` with a supplied ``state``. Coordinates are used
 locally and included in exported JSON; no GPS device or geolocation service is
-accessed. Local states use schema version 2, while existing geocentric version-1
-states remain accepted. Both include a J2000 ``sky_basis`` for surrounding charts.
+accessed. New local states use schema version 3; geocentric version-1 and
+experimental local version-2 states remain accepted for replay. New states
+include ``observer_direction``, ``observer_distance_km``, ``sub_observer`` and
+``axis_image_angle_deg``. Earth-centered fields keep their geocentric meaning.
+Both modes include a J2000 ``sky_basis`` for surrounding charts.
 The square view spans 2.1 lunar radii.
 
 To save files, use ``render_moon`` or ``render_state``. Both accept

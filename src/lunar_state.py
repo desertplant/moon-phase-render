@@ -140,7 +140,7 @@ def validate_location(location):
         raise ValueError("location must be (latitude, longitude) in degrees")
     for value, bound in zip(location, (90, 180)):
         if (isinstance(value, bool) or not isinstance(value, (int, float))
-                or not math.isfinite(value) or not -bound <= value <= bound):
+                or not -bound <= value <= bound or not math.isfinite(value)):
             raise ValueError("Latitude must be within ±90 and longitude within ±180 degrees")
     return [float(value) for value in location]
 
@@ -158,15 +158,20 @@ def _observer_view(state, moon, observer_vector, vertical, axis, location):
     right = normalize(right)
     up = cross(right, forward)
     state["sky_basis"] = [list(v) for v in (right, up, forward)]
+    state.update(observer_direction=list(state["earth_direction"]),
+                 observer_distance_km=state["earth_distance_km"],
+                 sub_observer=dict(state["sub_earth"]),
+                 axis_image_angle_deg=state["axis_position_angle_deg"])
     if location is not None:
-        state.update(schema_version=2, geometry="geometric_topocentric_common_instant",
-                     location=location, earth_distance_km=math.hypot(*toward_observer) * AU_KM)
-        rotate = lambda v: moon_fixed(v, axis.ra, axis.dec, axis.spin)
+        state.update(schema_version=3, geometry="geometric_topocentric_common_instant",
+                     location=location, observer_distance_km=math.hypot(*toward_observer) * AU_KM)
+        def rotate(v):
+            return moon_fixed(v, axis.ra, axis.dec, axis.spin)
         e, camera_up = normalize(rotate(toward_observer)), normalize(rotate(up))
-        state.update(earth_direction=list(e), camera_up=list(camera_up), sub_earth=_coordinates(e),
+        state.update(observer_direction=list(e), camera_up=list(camera_up), sub_observer=_coordinates(e),
                      illumination_fraction=(1 + max(-1, min(1, dot(state["sun_direction"], e)))) / 2)
         camera_right = cross(camera_up, e)
-        state["axis_position_angle_deg"] = math.degrees(math.atan2(-camera_right[2], camera_up[2]))
+        state["axis_image_angle_deg"] = math.degrees(math.atan2(-camera_right[2], camera_up[2]))
     return validate_state(state)
 
 
@@ -218,7 +223,7 @@ def validate_state(state):
     if not isinstance(state, dict):
         raise ValueError("State must be a JSON object")
     schema_version = state.get("schema_version")
-    if type(schema_version) is not int or schema_version not in (1, 2) or state.get("frame") != FRAME:
+    if type(schema_version) is not int or schema_version not in (1, 2, 3) or state.get("frame") != FRAME:
         raise ValueError("Unsupported state schema or Moon-fixed frame")
     if schema_version == 1:
         if state.get("geometry") != "geometric_geocentric_common_instant" or state.get("location") is not None:
@@ -227,7 +232,7 @@ def validate_state(state):
             raise ValueError("Expected J2000 celestial north")
     else:
         if state.get("geometry") != "geometric_topocentric_common_instant":
-            raise ValueError("Expected topocentric vectors for schema version 2")
+            raise ValueError("Expected topocentric vectors for schema version 2 or 3")
         if validate_location(state.get("location")) is None:
             raise ValueError("Topocentric state requires a location")
         if state.get("north_reference") not in ("local_zenith", "J2000_fallback"):
@@ -238,6 +243,7 @@ def validate_state(state):
             or not _ISO_INSTANT.fullmatch(state["timestamp_utc"])):
         raise ValueError("timestamp_utc must be an explicit ISO 8601 timestamp")
     parse_timestamp(state["timestamp_utc"])
+
     def number(x):
         if not isinstance(x, (int, float)) or isinstance(x, bool):
             return False
@@ -261,27 +267,41 @@ def validate_state(state):
     for key in ("provider", "provider_version"):
         if not isinstance(state.get(key), str) or not state[key]:
             raise ValueError(f"{key} must be a nonempty string")
-    for key in ("sun_direction", "earth_direction", "camera_up"):
+    observer_keys = ("observer_direction", "observer_distance_km", "sub_observer", "axis_image_angle_deg")
+    has_observer = any(key in state for key in observer_keys)
+    if (schema_version == 3 or has_observer) and not all(key in state for key in observer_keys):
+        raise ValueError("Observer geometry requires direction, distance, sub-observer point and image angle")
+    view = "observer_direction" if has_observer else "earth_direction"
+    vectors = ("sun_direction", "earth_direction", "camera_up") + (("observer_direction",) if has_observer else ())
+    for key in vectors:
         v = state.get(key)
         if not isinstance(v, (list, tuple)) or len(v) != 3 or not all(number(x) for x in v):
             raise ValueError(f"{key} must be a finite three-dimensional vector")
         if not math.isclose(math.hypot(*v), 1, abs_tol=1e-6):
             raise ValueError(f"{key} must have unit length")
-    if abs(dot(state["camera_up"], state["earth_direction"])) > 1e-6:
-        raise ValueError("camera_up must be perpendicular to earth_direction")
-    for key in ("earth_distance_km", "sun_distance_km"):
+    if abs(dot(state["camera_up"], state[view])) > 1e-6:
+        raise ValueError("camera_up must be perpendicular to the observer direction")
+    distances = ("earth_distance_km", "sun_distance_km") + (("observer_distance_km",) if has_observer else ())
+    for key in distances:
         value = state.get(key)
         if not number(value) or value <= 1737.4:
             raise ValueError(f"{key} must be a finite distance outside the Moon")
     fraction = state.get("illumination_fraction")
     if not number(fraction) or not 0 <= fraction <= 1:
         raise ValueError("illumination_fraction must be between zero and one")
-    expected = (1 + max(-1, min(1, dot(state["sun_direction"], state["earth_direction"])))) / 2
+    expected = (1 + max(-1, min(1, dot(state["sun_direction"], state[view])))) / 2
     if not math.isclose(fraction, expected, abs_tol=1e-6):
         raise ValueError("Illumination does not agree with the supplied directions")
     if not number(state.get("axis_position_angle_deg")):
         raise ValueError("axis_position_angle_deg must be finite")
-    for key in ("sub_earth", "sub_solar"):
+    if has_observer and not number(state["axis_image_angle_deg"]):
+        raise ValueError("axis_image_angle_deg must be finite")
+    if schema_version == 1 and has_observer:
+        if (any(abs(a-b) > 1e-6 for a, b in zip(state["observer_direction"], state["earth_direction"]))
+                or not math.isclose(state["observer_distance_km"], state["earth_distance_km"])):
+            raise ValueError("Geocentric observer geometry must match Earth's center")
+    coordinates_keys = ("sub_earth", "sub_solar") + (("sub_observer",) if has_observer else ())
+    for key in coordinates_keys:
         coordinates = state.get(key)
         if not isinstance(coordinates, dict):
             raise ValueError(f"{key} must contain longitude_deg and latitude_deg")

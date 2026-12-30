@@ -78,7 +78,9 @@ class ApiTests(unittest.TestCase):
                                       "--python-exit-code", "1", "-t", "2"])
         for flag, value in (("--state", sidecar), ("--assets-dir", self.maps),
                             ("-P", api.RENDER_SCRIPT)):
-            self.assertEqual(command[command.index(flag)+1], str(value.resolve()))
+            transported = Path(command[command.index(flag)+1])
+            self.assertTrue(transported.is_absolute())
+            self.assertEqual(transported.resolve(), value.resolve())
         self.assertEqual(command[-2:], ["--transparent-background", "false"])
         self.assertIsInstance(command, list)
         self.assertEqual(result.image_path, self.output)
