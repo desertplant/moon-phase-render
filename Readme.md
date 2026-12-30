@@ -8,16 +8,16 @@ Render the Moon for a date and time using a command-line tool or Python API. The
 
 ## Install and set up
 
-You need [Python 3.10 or newer](https://www.python.org/downloads/) with pip. Pip installs Astronomy Engine, NumPy and Pillow.
-
-Clone this repository, or download and extract it using **Code → Download ZIP**. Open a terminal in the project folder and install into the Python environment you want to use:
+Install from [PyPI](https://pypi.org/project/moon-phase-render/) using [Python 3.10 or newer](https://www.python.org/downloads/). Pip installs Astronomy Engine, NumPy and Pillow.
 
 ```bash
-python -m pip install .
+python -m pip install moon-phase-render
 moon-phase-render
 ```
 
 Use `python3` instead of `python` if that is how Python is named on your system, or `py -3` on Windows. You can also run the tool as `python -m moon_phase_render` if the installed command is not on your PATH.
+
+To update, run `python -m pip install --upgrade moon-phase-render`.
 
 <details>
 <summary>Optional: create a virtual environment</summary>
@@ -27,7 +27,7 @@ On Linux or macOS:
 ```bash
 python3 -m venv .moon-env
 source .moon-env/bin/activate
-python -m pip install .
+python -m pip install moon-phase-render
 moon-phase-render
 ```
 
@@ -35,7 +35,7 @@ On Windows:
 
 ```powershell
 py -3 -m venv .moon-env
-.\.moon-env\Scripts\python.exe -m pip install .
+.\.moon-env\Scripts\python.exe -m pip install moon-phase-render
 .\.moon-env\Scripts\moon-phase-render.exe
 ```
 
@@ -51,7 +51,6 @@ Progress goes to standard error. Use `--quiet` on the CLI or `log=None` in Pytho
 
 Version 0.5 adds latitude/longitude views and explicit observer fields for
 applications using the Python API. See [view from a location](#view-from-a-latitude-and-longitude).
-For installation from PyPI, use `python -m pip install moon-phase-render`.
 
 ## Choosing a renderer
 
@@ -365,7 +364,7 @@ We validate a freshly rendered PNG's chunk checksums and complete image data bef
 
 ## Development
 
-From the project folder, install an editable copy with the development tools into your Python environment:
+For source installs and development, clone this repository or download it using **Code → Download ZIP**. Open a terminal in the project folder, then install an editable copy with the development tools:
 
 ```bash
 python -m pip install -e ".[dev]"

@@ -1,4 +1,4 @@
-"""NumPy and optional Blender rendering from a common lunar state."""
+"""NumPy, Rust and Blender rendering from a common lunar state."""
 
 from contextlib import contextmanager
 from collections import deque
@@ -22,6 +22,7 @@ from .lunar_state import calculate_state, validate_state
 from .limits import DEFAULT_WIDTH, validate_width
 from .settings import resolve_blender
 from .progress import Activity, report, resolve_log
+from . import _rust
 
 RENDER_SCRIPT = Path(__file__).with_name("_blender.py")
 
@@ -211,9 +212,9 @@ def select_backend(backend, blender, threads):
     blender_options = blender is not None or threads is not None
     if backend is None:
         return "blender" if blender_options else "numpy"
-    if backend not in ("numpy", "blender"):
-        raise ValueError("backend must be 'numpy' or 'blender'")
-    if backend == "numpy" and blender_options:
+    if backend not in ("numpy", "rust", "blender"):
+        raise ValueError("backend must be 'numpy', 'rust' or 'blender'")
+    if backend != "blender" and blender_options:
         raise ValueError("blender and threads are only supported by the Blender backend")
     return backend
 
@@ -270,11 +271,17 @@ def _numpy_image(state, width, directory, profile, transparent, log):
             raise RenderError("Not enough memory. Try a smaller width or map size.") from exc
 
 
+def _calculate_view(date, location, backend):
+    if backend == "rust":
+        return calculate_state(date=date, location=location, backend="rust")
+    return calculate_state(date=date, location=location)
+
+
 def render_image(date=None, *, state=None, width=DEFAULT_WIDTH, assets_dir=None,
                  map_size=DEFAULT_MAP_SIZE, elevation_size=DEFAULT_ELEVATION_SIZE,
                  temporary_maps=False, offline=False, transparent_background=True, log=True,
-                 location=None):
-    """Return a NumPy-rendered RGBA Pillow image without writing a PNG or JSON file.
+                 location=None, backend="numpy"):
+    """Return an RGBA Pillow image using NumPy or Rust without writing any files.
 
     Supply a date (default: now) or a state returned by calculate_state, not both.
     Map selection and caching work just as in render_moon.
@@ -285,12 +292,17 @@ def render_image(date=None, *, state=None, width=DEFAULT_WIDTH, assets_dir=None,
     """
     if state is not None and (date is not None or location is not None):
         raise ValueError("Pass a state, or date/location, not both")
+    if backend not in ("numpy", "rust"):
+        raise ValueError("render_image backend must be 'numpy' or 'rust'")
     log = resolve_log(log)
     _validate_options(width, transparent_background, temporary_maps, offline, assets_dir)
     profile = get_profile(map_size, elevation_size)
-    state = calculate_state(date=date, location=location) if state is None else deepcopy(validate_state(state))
+    state = _calculate_view(date, location, backend) if state is None else deepcopy(validate_state(state))
+    if backend == "rust":
+        _rust.native()
     with _render_maps(profile, assets_dir, temporary_maps, offline, log) as directory:
-        return _numpy_image(state, width, directory, profile, transparent_background, log)
+        render = _rust.render if backend == "rust" else _numpy_image
+        return render(state, width, directory, profile, transparent_background, log)
 
 
 def _blender_png(executable, threads, state_path, width, output, directory, profile, transparent, log):
@@ -324,7 +336,7 @@ def render_moon(date=None, *, location=None, width=DEFAULT_WIDTH, output=None, s
     start = time.monotonic()
     log = resolve_log(log)
     with Activity(log, "Calculating Moon position, phase and illumination"):
-        state = calculate_state(date=date, location=location)
+        state = _calculate_view(date, location, backend)
     result = render_state(state, width=width, output=output,
                           state_output=state_output, assets_dir=assets_dir,
                           map_size=map_size, elevation_size=elevation_size, temporary_maps=temporary_maps,
@@ -339,7 +351,8 @@ def render_state(state, *, width=DEFAULT_WIDTH, output=None, state_output=None,
                  transparent_background=True, log=True):
     """Render a validated saved state to a PNG and JSON sidecar.
 
-    NumPy is the default. Choose backend="blender" for Blender Cycles. An
+    NumPy is the default. Choose backend="rust" for native rendering or
+    backend="blender" for Blender Cycles. An
     explicit blender path or threads argument also selects Blender when backend
     is omitted; saved Blender settings do not change the default.
 
@@ -372,6 +385,8 @@ def render_state(state, *, width=DEFAULT_WIDTH, output=None, state_output=None,
     report(log, f"Render: {state['timestamp_utc']}, {width} x {width} pixels, color {map_size}, "
                 f"elevation {profile.elevation_size}, backend {backend}")
     executable = None
+    if backend == "rust":
+        _rust.native()
     if backend == "blender":
         report(log, "Locating Blender executable")
         executable = resolve_blender(blender)
@@ -383,12 +398,14 @@ def render_state(state, *, width=DEFAULT_WIDTH, output=None, state_output=None,
         write_state(state_path, state)
         report(log, f"State: {state_path}")
         output.parent.mkdir(parents=True, exist_ok=True)
-        # Both backends stage and validate the PNG before replacing an older image.
+        # All backends stage and validate the PNG before replacing an older image.
         with tempfile.TemporaryDirectory(prefix=".moon-phase-render-", dir=output.parent) as work:
             staged = Path(work) / "moon.png"
             if executable is not None:
                 _blender_png(executable, threads, state_path, width, staged, directory, profile,
                              transparent_background, log)
+            elif backend == "rust":
+                _rust.render(state, width, directory, profile, transparent_background, log, staged)
             else:
                 with _numpy_image(state, width, directory, profile, transparent_background, log) as image:
                     image.save(staged, format="PNG")

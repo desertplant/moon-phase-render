@@ -59,7 +59,7 @@ def _setup_parser():
 
 def _render_parser():
     parser = argparse.ArgumentParser(
-        prog="moon-phase-render", description="Render the Moon locally with NumPy and bundled 2k maps, or optionally Blender.",
+        prog="moon-phase-render", description="Render the Moon locally with NumPy, Rust or Blender.",
         epilog="Commands: setup-assets downloads maps; assets-info shows cache usage; clear-assets removes maps; config remembers locations.",
     )
     parser.add_argument("--version", action="version", version=f"moon-phase-render {__version__}")
@@ -78,8 +78,8 @@ def _render_parser():
                          help="download maps for this image, then remove them; leave the persistent cache untouched")
     parser.add_argument("--offline", action="store_true",
                         help="use local maps only; fail if missing; cannot be combined with --temporary-maps")
-    parser.add_argument("--backend", type=str.lower, choices=("numpy", "blender"),
-                        help="image renderer (default: numpy; blender requires Blender 5.x)")
+    parser.add_argument("--backend", type=str.lower, choices=("numpy", "rust", "blender"),
+                        help="default: numpy; rust requires the native extension; blender requires Blender 5.x")
     parser.add_argument("--blender", help="Blender executable or path; implies --backend blender")
     parser.add_argument("--threads", type=positive_int, help="maximum Blender CPU threads; implies --backend blender")
     parser.add_argument("--state-only", action="store_true", help="print the astronomical state as JSON without rendering")
@@ -166,7 +166,8 @@ def main(argv=None):
         parser.error("--output and --temporary-maps are for rendering; use --state-output with --state-only")
     try:
         if args.state_only:
-            state = calculate_state(date=args.date, location=args.location)
+            options = {"backend": "rust"} if args.backend == "rust" else {}
+            state = calculate_state(date=args.date, location=args.location, **options)
             if args.state_output:
                 write_state(args.state_output, state)
             # Keep JSON alone on stdout so this mode can be piped into other apps.

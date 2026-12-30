@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -25,31 +26,17 @@ class Asset:
 
 
 # Pin each map edition so upstream replacements cannot silently change renders.
-NASA_BASE = "https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720"
+_MANIFEST = json.loads(Path(__file__).with_name("data").joinpath("maps.json").read_text(encoding="utf-8"))
+NASA_BASE = _MANIFEST["base"]
 
 
-def _asset(name, size, digest):
-    return Asset(name, f"{NASA_BASE}/{name}", size, digest)
+def _asset(spec):
+    name = spec["name"]
+    return Asset(name, f"{NASA_BASE}/{name}", spec["size"], spec["sha256"])
 
 
-COLOR_2K = _asset("lroc_color_2k.jpg", 457942,
-                  "f7130a1822681fa7512d7dcfd40db8c10b9ba4f06777910348698260ed7a2170")
-COLOR_4K = _asset("lroc_color_16bit_srgb_4k.tif", 61891324,
-                  "9731fa8af425b6c2f88f277ecca82bf8c603f3743894f64ed7b25c5bfefa22ff")
-COLOR_8K = _asset("lroc_color_16bit_srgb_8k.tif", 243289792,
-                  "db7808e878b6a55eb409bb231eab8deb477f84b5c9d7396d76ff73e5d54992d9")
-COLOR_16K = _asset("lroc_color_16bit_srgb_16k.tif", 953573340,
-                   "b98fdc430a210018dbeb0da708af186b8e55bfe70d0275f1e901d92837999746")
-HEIGHT_4 = _asset("ldem_4.tif", 4153352,
-                  "330afa2556a86fd05ac6ba2f912f246600fdade35de2a0d90593d50d07b01b65")
-HEIGHT_16 = _asset("ldem_16.tif", 66378634,
-                   "1ea42bf44f7e9d694f79c3afa7145f97fbf06cc67372067d9fe73dce43bad796")
-
-COLOR_FULL = _asset("lroc_color_16bit_srgb.tif", 2618490100,
-                    "4be1ed002f72c2a96ab245af64cf8a84c560d5498a2a7e7e3b568d38e2833752")
-HEIGHT_64 = _asset("ldem_64.tif", 1061775722,
-                   "af55ea2ed9173d1744b98ac4205501bd0bb0dcfc6ac49a11473a411dc64afd90")
-ELEVATIONS = {"4": HEIGHT_4, "16": HEIGHT_16, "64": HEIGHT_64}
+ELEVATIONS = {key: _asset(spec) for key, spec in _MANIFEST["elevations"].items()}
+HEIGHT_4, HEIGHT_16, HEIGHT_64 = (ELEVATIONS[key] for key in ("4", "16", "64"))
 
 
 @dataclass(frozen=True)
@@ -73,12 +60,12 @@ class MapProfile:
 # Small output does not require the largest textures. These presets let callers
 # choose download/detail independently of the final image's pixel dimensions.
 PROFILES = {
-    "2k": MapProfile("2k", COLOR_2K, HEIGHT_4, "4"),
-    "4k": MapProfile("4k", COLOR_4K, HEIGHT_4, "4"),
-    "8k": MapProfile("8k", COLOR_8K, HEIGHT_16, "16"),
-    "16k": MapProfile("16k", COLOR_16K, HEIGHT_64, "64"),
-    "full": MapProfile("full", COLOR_FULL, HEIGHT_64, "64"),
+    key: MapProfile(key, _asset(spec), ELEVATIONS[spec["elevation"]], spec["elevation"])
+    for key, spec in _MANIFEST["colors"].items()
 }
+COLOR_2K, COLOR_4K, COLOR_8K, COLOR_16K, COLOR_FULL = (
+    PROFILES[key].color for key in ("2k", "4k", "8k", "16k", "full")
+)
 DEFAULT_MAP_SIZE = "2k"
 BUNDLED_DIR = Path(__file__).resolve().with_name("data")
 DEFAULT_ELEVATION_SIZE = "auto"

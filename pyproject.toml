@@ -28,4 +28,4 @@ package-dir = {"moon_phase_render" = "src"}
 include-package-data = false
 
 [tool.setuptools.package-data]
-moon_phase_render = ["data/*.jpg", "data/*.tif", "data/README.md"]
+moon_phase_render = ["data/*.jpg", "data/*.tif", "data/README.md", "data/maps.json"]

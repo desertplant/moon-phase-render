@@ -45,3 +45,6 @@ renders/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Rust builds
+/target/

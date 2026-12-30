@@ -175,16 +175,22 @@ def _observer_view(state, moon, observer_vector, vertical, axis, location):
     return validate_state(state)
 
 
-def calculate_state(date=None, *, location=None):
+def calculate_state(date=None, *, location=None, backend="python"):
     """Calculate geometry for date without maps, Blender or network access.
 
     date accepts an aware datetime, ISO date (noon UTC), or ISO timestamp with
     seconds (UTC if no timezone is given). None uses the current time.
     location=(latitude, longitude) uses a sea-level surface observer, with
     topocentric parallax and local zenith up. Coordinates are used only locally.
+    Use backend="rust" for the optional native Astronomy Engine integration.
     """
     location = validate_location(location)
     instant = parse_timestamp(date=date)
+    if backend == "rust":
+        from ._rust import calculate
+        return validate_state(calculate(instant, location))
+    if backend != "python":
+        raise ValueError("state backend must be 'python' or 'rust'")
     try:
         import astronomy
     except ModuleNotFoundError as exc:
