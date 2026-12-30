@@ -29,7 +29,7 @@ class MainTests(unittest.TestCase):
         with patch.object(cli, "calculate_state", return_value=self.state) as calculate:
             with patch.object(cli, "render_moon") as render:
                 self.assertEqual(self.invoke(["--state-only"]), 0)
-        calculate.assert_called_once_with(date=None)
+        calculate.assert_called_once_with(date=None, location=None)
         render.assert_not_called()
         self.assertEqual(json.loads(self.stdout.getvalue()), self.state)
 
@@ -40,7 +40,7 @@ class MainTests(unittest.TestCase):
         with patch.object(cli, "calculate_state", return_value=self.state) as calculate:
             self.assertEqual(self.invoke(["--date", date, "--state-only",
                                           "--state-output", str(path)]), 0)
-        calculate.assert_called_once_with(date=date)
+        calculate.assert_called_once_with(date=date, location=None)
         self.assertEqual(json.loads(path.read_text()), self.state)
 
     def test_render_defaults_and_stderr_progress(self):
@@ -48,7 +48,7 @@ class MainTests(unittest.TestCase):
         with patch.object(cli, "render_moon", return_value=result) as render:
             self.assertEqual(self.invoke([]), 0)
         render.assert_called_once_with(
-            date=None, width=512, output=None, state_output=None, assets_dir=None,
+            date=None, location=None, width=512, output=None, state_output=None, assets_dir=None,
             map_size="2k", elevation_size="auto", temporary_maps=False,
             offline=False, backend="numpy", blender=None, threads=None, transparent_background=True, log=self.stderr,
         )
@@ -73,6 +73,21 @@ class MainTests(unittest.TestCase):
         self.assertEqual(options["state_output"], result.state_path)
         self.assertEqual(options["blender"], "/path with spaces/blender")
         self.assertEqual(options["backend"], "blender")
+
+    def test_location_is_forwarded_to_state_only_and_rendering(self):
+        result = RenderResult(self.root / "moon.png", self.root / "moon.json", self.state, 1)
+        with patch.object(cli, "render_moon", return_value=result) as render:
+            self.assertEqual(self.invoke(["--location", "-33.87", "151.21"]), 0)
+        self.assertEqual(render.call_args.kwargs["location"], [-33.87, 151.21])
+        with patch.object(cli, "calculate_state", return_value=self.state) as calculate:
+            self.assertEqual(self.invoke(["--location", "52.52", "13.405", "--state-only"]), 0)
+        calculate.assert_called_once_with(date=None, location=[52.52, 13.405])
+        for coords in (("91", "0"), ("0", "-181"), ("nan", "0"), ("0", "inf")):
+            with self.subTest(coords=coords), patch.object(cli, "render_moon") as render:
+                with self.assertRaises(SystemExit) as caught:
+                    self.invoke(["--location", *coords])
+                self.assertEqual(caught.exception.code, 2)
+                render.assert_not_called()
 
     def test_explicit_backend(self):
         result = RenderResult(self.root / "moon.png", self.root / "moon.json", self.state, 1)

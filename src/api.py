@@ -272,18 +272,23 @@ def _numpy_image(state, width, directory, profile, transparent, log):
 
 def render_image(date=None, *, state=None, width=DEFAULT_WIDTH, assets_dir=None,
                  map_size=DEFAULT_MAP_SIZE, elevation_size=DEFAULT_ELEVATION_SIZE,
-                 temporary_maps=False, offline=False, transparent_background=True, log=True):
+                 temporary_maps=False, offline=False, transparent_background=True, log=True,
+                 location=None):
     """Return a NumPy-rendered RGBA Pillow image without writing a PNG or JSON file.
 
     Supply a date (default: now) or a state returned by calculate_state, not both.
     Map selection and caching work just as in render_moon.
+
+    location=(latitude, longitude) selects a sea-level surface observer and
+    local zenith-up orientation. Do not combine location with a supplied state;
+    a saved state already records its observer and camera.
     """
-    if date is not None and state is not None:
-        raise ValueError("Pass either date or state, not both")
+    if state is not None and (date is not None or location is not None):
+        raise ValueError("Pass a state, or date/location, not both")
     log = resolve_log(log)
     _validate_options(width, transparent_background, temporary_maps, offline, assets_dir)
     profile = get_profile(map_size, elevation_size)
-    state = calculate_state(date=date) if state is None else deepcopy(validate_state(state))
+    state = calculate_state(date=date, location=location) if state is None else deepcopy(validate_state(state))
     with _render_maps(profile, assets_dir, temporary_maps, offline, log) as directory:
         return _numpy_image(state, width, directory, profile, transparent_background, log)
 
@@ -306,19 +311,20 @@ def _blender_png(executable, threads, state_path, width, output, directory, prof
                           (f":\n{detail}" if detail else "")) from exc
 
 
-def render_moon(date=None, *, width=DEFAULT_WIDTH, output=None, state_output=None,
+def render_moon(date=None, *, location=None, width=DEFAULT_WIDTH, output=None, state_output=None,
                 assets_dir=None, map_size=DEFAULT_MAP_SIZE, elevation_size=DEFAULT_ELEVATION_SIZE,
                 temporary_maps=False, offline=False, backend=None, blender=None, threads=None,
                 transparent_background=True, log=True):
     """Calculate an instant (None = now) and render it; see render_state for options.
 
     date accepts an aware datetime, ISO date (noon UTC), or ISO timestamp with
-    seconds (UTC if no timezone is given). The default renderer is NumPy.
+    seconds (UTC if no timezone is given). location=(latitude, longitude) uses
+    a sea-level observer with local zenith up. The default renderer is NumPy.
     """
     start = time.monotonic()
     log = resolve_log(log)
     with Activity(log, "Calculating Moon position, phase and illumination"):
-        state = calculate_state(date=date)
+        state = calculate_state(date=date, location=location)
     result = render_state(state, width=width, output=output,
                           state_output=state_output, assets_dir=assets_dir,
                           map_size=map_size, elevation_size=elevation_size, temporary_maps=temporary_maps,

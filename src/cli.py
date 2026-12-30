@@ -11,7 +11,7 @@ from .assets import (
     DEFAULT_ELEVATION_SIZE, DEFAULT_MAP_SIZE, ELEVATIONS, PROFILES,
     asset_directory, cache_info, clear_assets, setup_assets,
 )
-from .lunar_state import calculate_state
+from .lunar_state import calculate_state, validate_location
 from .limits import DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, validate_width
 from .settings import config_path, read_settings, save_settings
 
@@ -64,6 +64,8 @@ def _render_parser():
     )
     parser.add_argument("--version", action="version", version=f"moon-phase-render {__version__}")
     parser.add_argument("--date", help="ISO date (noon UTC) or timestamp with seconds (UTC if no timezone); default: now")
+    parser.add_argument("--location", type=float, nargs=2, metavar=("LAT", "LON"),
+                        help="latitude/longitude in degrees; sea-level observer, local zenith up")
     parser.add_argument("--width", type=image_width, default=DEFAULT_WIDTH,
                         help=f"square PNG side in pixels ({MIN_WIDTH}–{MAX_WIDTH}; default: {DEFAULT_WIDTH})")
     parser.add_argument("--transparent-background", type=str.lower, choices=("true", "false"), default="true",
@@ -154,13 +156,17 @@ def main(argv=None):
 
     parser = _render_parser()
     args = parser.parse_args(arguments)
+    try:
+        validate_location(args.location)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.offline and args.temporary_maps:
         parser.error("--offline cannot be combined with --temporary-maps")
     if args.state_only and (args.output is not None or args.temporary_maps):
         parser.error("--output and --temporary-maps are for rendering; use --state-output with --state-only")
     try:
         if args.state_only:
-            state = calculate_state(date=args.date)
+            state = calculate_state(date=args.date, location=args.location)
             if args.state_output:
                 write_state(args.state_output, state)
             # Keep JSON alone on stdout so this mode can be piped into other apps.
@@ -171,7 +177,7 @@ def main(argv=None):
         except ValueError as exc:
             parser.error(str(exc))
         result = render_moon(
-            date=args.date, width=args.width, output=args.output, state_output=args.state_output,
+            date=args.date, location=args.location, width=args.width, output=args.output, state_output=args.state_output,
             assets_dir=args.assets_dir, map_size=args.map_size, elevation_size=args.elevation_size, temporary_maps=args.temporary_maps,
             offline=args.offline, backend=backend, blender=args.blender, threads=args.threads,
             transparent_background=args.transparent_background == "true", log=None if args.quiet else sys.stderr,

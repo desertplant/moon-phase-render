@@ -79,6 +79,22 @@ To get a Pillow image in memory, without writing a PNG or JSON file::
     image = render_image(state=state, width=1024, offline=True, log=None)
     print(image.size, state["illumination_fraction"])
 
+For a surface-observer view, pass latitude and longitude in degrees, with south
+and west negative::
+
+    moon-phase-render --location 52.52 13.405 --offline --output berlin.png
+
+    state = calculate_state("2026-12-27T15:46:00Z", location=(52.52, 13.405))
+    image = render_image(state=state, width=1024, offline=True, log=None)
+
+``calculate_state``, ``render_image`` and ``render_moon`` accept ``location``.
+The observer is at sea level, with topocentric parallax and local zenith up.
+Do not combine ``location`` with a supplied ``state``. Coordinates are used
+locally and included in exported JSON; no GPS device or geolocation service is
+accessed. Local states use schema version 2, while existing geocentric version-1
+states remain accepted. Both include a J2000 ``sky_basis`` for surrounding charts.
+The square view spans 2.1 lunar radii.
+
 To save files, use ``render_moon`` or ``render_state``. Both accept
 ``backend="blender"`` for optional Cycles rendering::
 
@@ -98,6 +114,10 @@ detail near the terminator can differ from Cycles. The elevation and color maps 
 `NASA CGI Moon Kit <https://science.nasa.gov/svs/cgi-moon-kit/>`_.
 
 The fitted orthographic view keeps a constant disk diameter. Earth distance is
-calculated and saved, but it does not yet change the projection. Topocentric
-viewing and eclipses are not modeled. The tool has been tested on Linux, while native
+calculated and saved, but it does not yet change the projection. Without a
+location, the observer is Earth's center with J2000 north up. With a location,
+the camera uses the observer's direction and local zenith. The Moon remains
+visible in the output below the horizon or during daylight. Refraction,
+light-time corrections and eclipses are not modeled.
+The tool has been tested on Linux, while native
 Blender rendering on Windows and macOS still needs verification. The project code is MIT licensed.

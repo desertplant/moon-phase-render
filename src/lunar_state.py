@@ -1,8 +1,8 @@
-"""Offline geocentric lunar geometry; no Blender or third-party imports at load time.
+"""Offline geocentric or location-based lunar geometry; no Blender or third-party imports at load time.
 
 Vectors use a right-handed Moon-fixed frame: +X at (0° longitude, 0°
 latitude), +Y at 90° east, +Z north. Geometry is evaluated at one instant;
-light travel time, aberration, topocentric parallax and eclipses are omitted.
+light travel time, aberration, refraction and eclipses are omitted.
 """
 
 from datetime import datetime, timezone
@@ -132,12 +132,53 @@ def build_state(date, moon_eqj_au, earth_helio_eqj_au,
     return validate_state(state)
 
 
-def calculate_state(date=None):
+def validate_location(location):
+    """Validate latitude/longitude in degrees, without looking up a location."""
+    if location is None:
+        return None
+    if not isinstance(location, (list, tuple)) or len(location) != 2:
+        raise ValueError("location must be (latitude, longitude) in degrees")
+    for value, bound in zip(location, (90, 180)):
+        if (isinstance(value, bool) or not isinstance(value, (int, float))
+                or not math.isfinite(value) or not -bound <= value <= bound):
+            raise ValueError("Latitude must be within ±90 and longitude within ±180 degrees")
+    return [float(value) for value in location]
+
+
+def _observer_view(state, moon, observer_vector, vertical, axis, location):
+    """Use one J2000 camera basis for the Moon and any surrounding sky chart."""
+    toward_observer = tuple(o-m for o, m in zip(observer_vector, moon))
+    forward = normalize(tuple(-x for x in toward_observer))
+    right = cross(forward, vertical)
+    if math.hypot(*right) < 1e-8:
+        # At the zenith/nadir there is no unique local up direction.
+        vertical = (0, 0, 1) if abs(forward[2]) < 0.99 else (1, 0, 0)
+        right = cross(forward, vertical)
+        state["north_reference"] = "J2000_fallback"
+    right = normalize(right)
+    up = cross(right, forward)
+    state["sky_basis"] = [list(v) for v in (right, up, forward)]
+    if location is not None:
+        state.update(schema_version=2, geometry="geometric_topocentric_common_instant",
+                     location=location, earth_distance_km=math.hypot(*toward_observer) * AU_KM)
+        rotate = lambda v: moon_fixed(v, axis.ra, axis.dec, axis.spin)
+        e, camera_up = normalize(rotate(toward_observer)), normalize(rotate(up))
+        state.update(earth_direction=list(e), camera_up=list(camera_up), sub_earth=_coordinates(e),
+                     illumination_fraction=(1 + max(-1, min(1, dot(state["sun_direction"], e)))) / 2)
+        camera_right = cross(camera_up, e)
+        state["axis_position_angle_deg"] = math.degrees(math.atan2(-camera_right[2], camera_up[2]))
+    return validate_state(state)
+
+
+def calculate_state(date=None, *, location=None):
     """Calculate geometry for date without maps, Blender or network access.
 
     date accepts an aware datetime, ISO date (noon UTC), or ISO timestamp with
     seconds (UTC if no timezone is given). None uses the current time.
+    location=(latitude, longitude) uses a sea-level surface observer, with
+    topocentric parallax and local zenith up. Coordinates are used only locally.
     """
+    location = validate_location(location)
     instant = parse_timestamp(date=date)
     try:
         import astronomy
@@ -159,8 +200,17 @@ def calculate_state(date=None):
     moon = astronomy.GeoMoon(t)
     earth = astronomy.HelioVector(astronomy.Body.Earth, t)
     axis = astronomy.RotationAxis(astronomy.Body.Moon, t)
-    return build_state(instant, (moon.x, moon.y, moon.z), (earth.x, earth.y, earth.z),
-                       axis.ra, axis.dec, axis.spin, provider_version)
+    moon_vector = (moon.x, moon.y, moon.z)
+    state = build_state(instant, moon_vector, (earth.x, earth.y, earth.z),
+                        axis.ra, axis.dec, axis.spin, provider_version)
+    observer_vector, vertical = (0, 0, 0), (0, 0, 1)
+    if location is not None:
+        observer = astronomy.Observer(*location, 0)
+        vector = astronomy.ObserverVector(t, observer, ofdate=False)
+        observer_vector = (vector.x, vector.y, vector.z)
+        vertical = astronomy.Rotation_HOR_EQJ(t, observer).rot[2]
+        state["north_reference"] = "local_zenith"
+    return _observer_view(state, moon_vector, observer_vector, vertical, axis, location)
 
 
 def validate_state(state):
@@ -168,17 +218,26 @@ def validate_state(state):
     if not isinstance(state, dict):
         raise ValueError("State must be a JSON object")
     schema_version = state.get("schema_version")
-    if type(schema_version) is not int or schema_version != 1 or state.get("frame") != FRAME:
+    if type(schema_version) is not int or schema_version not in (1, 2) or state.get("frame") != FRAME:
         raise ValueError("Unsupported state schema or Moon-fixed frame")
-    if state.get("geometry") != "geometric_geocentric_common_instant":
-        raise ValueError("Expected geometric geocentric vectors at a common instant")
+    if schema_version == 1:
+        if state.get("geometry") != "geometric_geocentric_common_instant" or state.get("location") is not None:
+            raise ValueError("Expected geocentric vectors for schema version 1")
+        if state.get("north_reference") != "J2000":
+            raise ValueError("Expected J2000 celestial north")
+    else:
+        if state.get("geometry") != "geometric_topocentric_common_instant":
+            raise ValueError("Expected topocentric vectors for schema version 2")
+        if validate_location(state.get("location")) is None:
+            raise ValueError("Topocentric state requires a location")
+        if state.get("north_reference") not in ("local_zenith", "J2000_fallback"):
+            raise ValueError("Expected local zenith or its documented fallback")
+        if "sky_basis" not in state:
+            raise ValueError("Topocentric state requires its J2000 camera basis")
     if (not isinstance(state.get("timestamp_utc"), str)
             or not _ISO_INSTANT.fullmatch(state["timestamp_utc"])):
         raise ValueError("timestamp_utc must be an explicit ISO 8601 timestamp")
     parse_timestamp(state["timestamp_utc"])
-    if state.get("north_reference") != "J2000":
-        raise ValueError("Expected J2000 celestial north")
-
     def number(x):
         if not isinstance(x, (int, float)) or isinstance(x, bool):
             return False
@@ -187,6 +246,18 @@ def validate_state(state):
         except OverflowError:
             return False
 
+    if "sky_basis" in state:
+        basis = state["sky_basis"]
+        if (not isinstance(basis, (list, tuple)) or len(basis) != 3
+                or any(not isinstance(v, (list, tuple)) or len(v) != 3
+                       or not all(number(x) for x in v) for v in basis)):
+            raise ValueError("sky_basis must contain three finite J2000 vectors")
+        for i, first in enumerate(basis):
+            for j, second in enumerate(basis):
+                if abs(dot(first, second) - float(i == j)) > 1e-6:
+                    raise ValueError("sky_basis must be orthonormal")
+        if abs(dot(cross(basis[0], basis[1]), basis[2]) + 1) > 1e-6:
+            raise ValueError("sky_basis must be image-right, up, toward-Moon")
     for key in ("provider", "provider_version"):
         if not isinstance(state.get(key), str) or not state[key]:
             raise ValueError(f"{key} must be a nonempty string")

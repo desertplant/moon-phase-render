@@ -1,6 +1,6 @@
 # How it works
 
-A Moon image is a view of a moving, rotating landscape lit from one direction. For a given instant, we need to know where Earth and the Sun are relative to that landscape. The Earth direction determines which craters we see; the Sun direction determines which slopes receive light. Their angle determines the phase. One more direction, celestial north, determines how the disk is turned in the image.
+A Moon image is a view of a moving, rotating landscape lit from one direction. For a given instant, we need to know where Earth and the Sun are relative to that landscape. The Earth direction determines which craters we see; the Sun direction determines which slopes receive light. Their angle determines the phase. One more direction, celestial north or the observer's local zenith, determines how the disk is turned in the image.
 
 We calculate those directions, express them in coordinates attached to the Moon, and use them to place a camera and sunlight around a surface built from color and elevation maps. The crescent, the tilt of the poles and the changing view around the edges all follow from that geometry.
 
@@ -14,6 +14,8 @@ Let **m** be the vector from Earth's center to the Moon, and **h** the vector fr
 Moon → Earth = −m
 Moon → Sun   = −h − m
 ```
+
+With `location=(latitude, longitude)`, Astronomy Engine also supplies the sea-level observer position `o` relative to Earth's center. The viewing vector becomes `Moon → observer = o − m`; the Sun vector is unchanged. This adds topocentric parallax without changing the map orientation a second time.
 
 The second expression follows the route Moon → Earth → Sun. Both input positions are in astronomical units; multiplying their resulting lengths by 149,597,870.7 converts them to kilometres.
 
@@ -64,7 +66,7 @@ longitude = atan2(y, x)
 latitude  = asin(z)
 ```
 
-We save these angles in degrees as `sub_earth`. Applying the same equations to the Sun direction gives `sub_solar`, the location where the Sun is directly overhead.
+We save these angles in degrees as `sub_earth`; for a location-based state this field is the sub-observer point. Applying the same equations to the Sun direction gives `sub_solar`, the location where the Sun is directly overhead.
 
 The terrain stays fixed in the scene. We move the camera around it according to `e`. Turning the texture again by the sub-Earth angles would apply the same viewing change twice.
 
@@ -94,7 +96,7 @@ The saved `illumination_fraction` describes the ideal spherical geometry. It is 
 
 Lunar north and celestial north are different directions. Holding the Moon's pole vertically would lose the changing tilt we see against the sky.
 
-We take J2000 celestial north, rotate it into the Moon-fixed frame, and call it `N`. To find its direction in the image, we remove the component pointing toward the observer:
+By default we take J2000 celestial north, rotate it into the Moon-fixed frame, and call it `N`. With a location, `N` is the observer's local zenith instead. To find its direction in the image, we remove the component pointing toward the observer:
 
 ```text
 up    = normalize(N − (N·e)e)
@@ -103,7 +105,9 @@ right = up × e
 
 The subtraction projects north onto the image plane; `×` denotes a cross product. Together, `right`, `up` and `e` form the camera basis. The camera looks toward the Moon along `−e`, with celestial north upward. This also fixes which screen side contains the bright limb.
 
-We save the lunar pole's position angle relative to that north direction as `axis_position_angle_deg`, measured toward celestial east, which is image left. Because lunar north is `(0, 0, 1)` in this frame, the calculation is `atan2(−right.z, up.z)`, converted to degrees. The camera uses the direction vectors directly; this reported angle is another way to describe the orientation.
+We save the lunar pole's position angle relative to that north direction as `axis_position_angle_deg`, measured toward celestial east, which is image left. Because lunar north is `(0, 0, 1)` in this frame, the calculation is `atan2(−right.z, up.z)`, converted to degrees. The camera uses the direction vectors directly; this reported angle is another way to describe the orientation. With a location, the angle is relative to local image-up rather than celestial north.
+
+The state also includes `sky_basis`: J2000 unit vectors in image-right, up, toward-Moon order. This lets a wallpaper or chart use exactly the same camera. Local states record `location`, `north_reference="local_zenith"` and schema version 2; old geocentric version-1 states remain accepted. At a degenerate zenith/nadir the stable celestial-axis fallback is recorded as `north_reference="J2000_fallback"`.
 
 ## Turning maps into terrain
 
@@ -173,7 +177,7 @@ The lunar disk stays opaque, including its night side. With transparency enabled
 
 ## Accuracy and scope
 
-The observer is Earth's center. We omit surface-observer parallax, light-time corrections, aberration, eclipses and occultations. In particular, the phase equation alone does not model Earth's shadow during a lunar eclipse. We also use a fixed solar angular size and a fitted orthographic camera.
+The default calculated state uses Earth's center. An optional latitude/longitude selects a sea-level surface observer and local zenith-up camera, including parallax. Coordinates are used locally and included in exported JSON; no GPS-device access or geolocation service is used. We omit refraction, light-time corrections, aberration, eclipses and occultations. The Moon is rendered even below the horizon or during daylight. In particular, the phase equation alone does not model Earth's shadow during a lunar eclipse. We also use a fixed solar angular size and a fitted orthographic camera.
 
 Development comparisons against 8,785 hourly rows of a locally saved 2024 NASA reference table found maximum differences of 52.04 km in Earth distance, 0.0041° in sub-Earth coordinates, 0.0023° in lunar-axis angle and 0.0098 percentage points in illumination. The numerical tests retain representative reference rows. These measurements establish agreement over that reference period; they do not establish accuracy at every accepted date or identical pixels to another renderer. Timestamp support for years 1–9999 is an input-handling range, not a validated astronomical range.
 

@@ -74,6 +74,35 @@ class NumPyTests(unittest.TestCase):
             self.assertEqual(black.mode, "RGBA")
             self.assertEqual(black.tobytes(), expected.tobytes())
 
+    def test_location_image_and_saved_state_round_trip(self):
+        location = (-33.87, 151.21)
+        state = moon.calculate_state(self.date, location=location)
+        before = json.dumps(state, sort_keys=True)
+        image = moon.render_image(self.date, location=location, width=97, offline=True, log=None)
+        replay = moon.render_image(state=state, width=97, offline=True, log=None)
+        self.assertEqual(image.tobytes(), replay.tobytes())
+        self.assertEqual(json.dumps(state, sort_keys=True), before)
+        geocentric = moon.render_image(self.date, width=97, offline=True, log=None)
+        self.assertNotEqual(image.tobytes(), geocentric.tobytes())
+        result = moon.render_moon(self.date, location=location, width=97, output=self.out, offline=True, log=None)
+        self.assertEqual(result.state, state)
+        self.assertEqual(json.loads(result.state_path.read_text()), state)
+        with Image.open(result.image_path) as saved:
+            self.assertEqual(saved.tobytes(), image.tobytes())
+        moon.render_state(json.loads(result.state_path.read_text()), width=97, output=self.out, offline=True, log=None)
+        with Image.open(self.out) as saved:
+            self.assertEqual(saved.tobytes(), image.tobytes())
+
+    def test_invalid_location_or_state_combination_fails_before_maps(self):
+        state = moon.calculate_state(self.date)
+        invalid = [dict(location=v) for v in (1, "Berlin", [], [1], [91, 0], [0, -181],
+                   [True, 0], [float("nan"), 0], [0, float("inf")])]
+        invalid += [dict(state=state, location=(52.52, 13.405))]
+        with patch.object(api, "_render_maps", side_effect=AssertionError("map access")):
+            for options in invalid:
+                with self.subTest(options=options), self.assertRaises(ValueError):
+                    moon.render_image(log=None, **options)
+
     def test_real_phases_and_orientation(self):
         def brightness(day):
             image = moon.render_image(f"2026-12-{day}", width=96, log=None)

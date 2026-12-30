@@ -267,5 +267,64 @@ class AstronomyEngineRegressionTests(VectorAssertions):
                          lunar.calculate_state("2024-02-13T12:00:00Z"))
 
 
+@unittest.skipUnless(importlib.util.find_spec("astronomy") is not None, "Astronomy Engine is not installed")
+class LocationTests(VectorAssertions):
+    def test_local_view_matches_astronomy_engine_topocentric_direction(self):
+        import astronomy as astro
+        instant = "2026-12-28T17:00:00Z"
+        time = astro.Time.Parse(instant)
+        for location in ((52.52, 13.405), (-33.87, 151.21), (90, 0), (-90, 180)):
+            with self.subTest(location=location):
+                state = lunar.calculate_state(instant, location=location)
+                observer = astro.Observer(*location, 0)
+                vector = astro.Equator(astro.Body.Moon, time, observer, False, False).vec
+                forward = lunar.normalize((vector.x, vector.y, vector.z))
+                self.assertVectorAlmostEqual(state["sky_basis"][2], forward, delta=1e-12)
+                self.assertAlmostEqual(state["earth_distance_km"], vector.Length() * AU_KM, delta=1e-7)
+                zenith = astro.RotateVector(astro.Rotation_HOR_EQJ(time, observer), astro.Vector(0, 0, 1, time))
+                self.assertGreater(lunar.dot(state["sky_basis"][1], (zenith.x, zenith.y, zenith.z)), 0)
+                self.assertEqual(state["schema_version"], 2)
+                self.assertEqual(state["geometry"], "geometric_topocentric_common_instant")
+                self.assertEqual(state["north_reference"], "local_zenith")
+                self.assertEqual(state["location"], list(location))
+                self.assertIs(lunar.validate_state(state), state)
+
+    def test_location_is_offline_and_changes_view_not_solar_geometry(self):
+        with patch.object(socket, "socket", side_effect=AssertionError("network")):
+            default = lunar.calculate_state("2026-12-28")
+            local = lunar.calculate_state("2026-12-28", location=(52.52, 13.405))
+        self.assertEqual(default["schema_version"], 1)
+        self.assertNotIn("location", default)
+        self.assertEqual(default["sun_direction"], local["sun_direction"])
+        self.assertNotEqual(default["earth_direction"], local["earth_direction"])
+        self.assertNotEqual(default["camera_up"], local["camera_up"])
+
+    def test_invalid_locations_and_tampered_states_are_rejected(self):
+        for value in (True, "52,13", (), (1,), (1, 2, 3), (91, 0), (0, 181),
+                      (float("nan"), 0), (0, float("inf")), (True, 0)):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                lunar.calculate_state("2026-12-28", location=value)
+        state = lunar.calculate_state("2026-12-28", location=(52.52, 13.405))
+        for key, value in (("schema_version", 1), ("geometry", "geometric_geocentric_common_instant"),
+                           ("location", None), ("location", [91, 0]), ("north_reference", "J2000"),
+                           ("sky_basis", [[1, 0, 0]] * 3)):
+            changed = copy.deepcopy(state)
+            changed[key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                lunar.validate_state(changed)
+        del state["sky_basis"]
+        with self.assertRaises(ValueError):
+            lunar.validate_state(state)
+
+    def test_zenith_degeneracy_uses_stable_documented_fallback(self):
+        from types import SimpleNamespace
+        state = synthetic_state()
+        state["north_reference"] = "local_zenith"
+        local = lunar._observer_view(state, (-.00257, 0, 0), (0, 0, 0), (-1, 0, 0),
+                                    SimpleNamespace(ra=18, dec=90, spin=0), [0, 0])
+        self.assertEqual(local["north_reference"], "J2000_fallback")
+        self.assertIs(lunar.validate_state(local), local)
+
+
 if __name__ == "__main__":
     unittest.main()

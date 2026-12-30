@@ -137,7 +137,7 @@ class ApiTests(unittest.TestCase):
             with patch.object(api, "resolve_blender", return_value="/local/blender"):
                 with patch.object(api, "_run_blender", side_effect=self.finish):
                     result = api.render_moon(date=instant, backend="blender", output=self.output, assets_dir=self.maps)
-        calculate.assert_called_once_with(date=instant)
+        calculate.assert_called_once_with(date=instant, location=None)
         self.assertEqual(result.state, self.state)
 
     def test_documented_offline_api_example_uses_setup_directory_without_network(self):

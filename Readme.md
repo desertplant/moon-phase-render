@@ -188,6 +188,43 @@ print(image.size, state["illumination_fraction"])
 
 The same map options apply, so requesting other maps may populate the download cache. To save files with Blender from Python, use `render_moon(backend="blender")` or `render_state(state, backend="blender")` instead.
 
+### View from a latitude and longitude
+
+Pass GPS coordinates as latitude, then longitude, in degrees. South and west
+are negative. The observer is at sea level, with local zenith up:
+
+```sh
+moon-phase-render --location 52.52 13.405 --offline --output berlin.png
+```
+
+```python
+state = calculate_state("2026-12-27T15:46:00Z", location=(52.52, 13.405))
+image = render_image(state=state, width=1024, offline=True, log=None)
+# Or calculate and render in one call:
+image = render_image("2026-12-27T15:46:00Z", location=(-33.87, 151.21), log=None)
+```
+
+`render_moon` accepts the same `location` option for PNG/JSON output with either
+backend. Use `--location LAT LON --state-only` to inspect the observer geometry.
+Do not pass a new location alongside `state=`: a saved state already records it.
+Coordinates are used locally; exported JSON includes them. There is no GPS-device
+access, geolocation lookup or automatic location detection.
+
+Without a location, the view remains geocentric with J2000 north up. With a
+location, parallax changes the visible surface and local zenith sets the tilt.
+The Moon is still rendered below the horizon and during daylight. At the exact
+zenith/nadir, where local up is ambiguous, a stable celestial-axis fallback is
+used. Refraction, light-time corrections and eclipses are not modeled.
+
+The square view spans 2.1 lunar radii, so the reference disk fills about 95.2%
+of its width. `earth_distance_km`, `earth_direction` and `sub_earth` refer to the
+chosen observer in a local state. `axis_position_angle_deg` uses the selected
+image-up reference. Geocentric JSON retains schema version 1; local states use
+version 2 with `location` and `north_reference="local_zenith"` (or
+`"J2000_fallback"` at a degenerate zenith/nadir). `sky_basis` provides J2000 unit
+vectors in image-right, up, toward-Moon order for applications drawing a sky
+around the disk. Existing geocentric version-1 JSON remains accepted.
+
 ### Print or save JSON without an image
 
 The command-line `--state-only` option calculates the full astronomical state and prints JSON to standard output. Add `--state-output` to save it as well:
@@ -270,7 +307,7 @@ Import the public functions directly from `moon_phase_render`. In the three rend
 
 | Function | Parameters | Purpose and return value |
 |---|---|---|
-| `calculate_state` | `date=None` | Calculate geometry without an image, maps or Blender; return a JSON-compatible `dict` |
+| `calculate_state` | `date=None, location=None` | Calculate geometry without an image, maps or Blender; return a JSON-compatible `dict` |
 | `write_state` | `path, state` | Save a dictionary as indented JSON, create parent directories and replace an existing file; return `None` |
 | `render_image` | `date=None` or `state=...`, plus image and map options | Return a Pillow RGBA image in memory using NumPy |
 | `render_moon` | `date=None`, plus all shared render options below | Calculate geometry and render a PNG; return `RenderResult` |
@@ -289,6 +326,7 @@ Import the public functions directly from `moon_phase_render`. In the three rend
 | `state` | `render_state`, `write_state`, `render_image` | Required except for `render_image` | State dictionary from `calculate_state` or `json.load`. In `render_image`, pass either a date or a state, not both |
 | `path` | `write_state` | Required | String or path-like JSON destination; parent directories are created and an existing file is replaced |
 | `width` | All renderers | `512` | Integer side length of the square image, 4–65,536 pixels, subject to available memory and backend limits |
+| `location` | `calculate_state`, `render_moon`, `render_image` | `None` | `(latitude, longitude)` in degrees, within ±90/±180; sea-level observer and local zenith up. Omit for geocentric north-up. Cannot be combined with `state=` |
 | `output` | File renderers | `None` | String or path-like PNG destination with a `.png` extension; `None` selects a dated filename in `renders/` under the current working directory |
 | `state_output` | File renderers | `None` | String or path-like JSON destination; `None` uses the image path with a `.json` suffix; must differ from `output` |
 | `assets_dir` | All renderers, `setup_assets`, `cache_info`, `clear_assets` | `None` | String or path-like map directory. Overrides the default bundled 2k maps; see [cache settings](#cache-and-saved-settings) |

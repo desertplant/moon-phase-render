@@ -12,6 +12,10 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = ["astronomy-engine==2.1.19", "numpy>=1.23", "Pillow>=10.1"]
 
+[project.urls]
+Repository = "https://github.com/desertplant/moon-phase-render"
+Issues = "https://github.com/desertplant/moon-phase-render/issues"
+
 [project.scripts]
 moon-phase-render = "moon_phase_render.cli:main"
 
