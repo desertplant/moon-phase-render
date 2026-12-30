@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "moon-phase-render"
-version = "0.3.1"
-description = "Render Moon phases for a date and time with local Blender"
+version = "0.4.0"
+description = "Render Moon phases for a date and time locally with NumPy and Pillow, or optionally Blender"
 readme = "PyPI.rst"
-requires-python = ">=3.14"
+requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = ["astronomy-engine==2.1.19"]
+dependencies = ["astronomy-engine==2.1.19", "numpy>=1.23", "Pillow>=10.1"]
 
 [project.scripts]
 moon-phase-render = "moon_phase_render.cli:main"
@@ -22,3 +22,6 @@ dev = ["build>=1.2", "twine>=6"]
 packages = ["moon_phase_render"]
 package-dir = {"moon_phase_render" = "src"}
 include-package-data = false
+
+[tool.setuptools.package-data]
+moon_phase_render = ["data/*.jpg", "data/*.tif", "data/README.md"]

@@ -1,5 +1,6 @@
 """API boundary checks with real state validation and a mocked Blender process."""
 
+from contextlib import ExitStack
 from copy import deepcopy
 from datetime import datetime, timezone
 import hashlib
@@ -42,9 +43,11 @@ class ApiTests(unittest.TestCase):
         specs = tuple(assets.Asset(name, f"https://example.test/{name}", len(data),
                                   hashlib.sha256(data).hexdigest())
                       for name, data in self.payloads.items())
-        self.enterContext(patch.dict(assets.PROFILES, {"2k": assets.MapProfile("2k", *specs, "4")}))
-        self.enterContext(patch.dict(assets.ELEVATIONS, {"4": specs[1]}))
-        self.enterContext(patch.object(assets, "urlopen", side_effect=AssertionError("unexpected network")))
+        patches = ExitStack()
+        self.addCleanup(patches.close)
+        patches.enter_context(patch.dict(assets.PROFILES, {"2k": assets.MapProfile("2k", *specs, "4")}))
+        patches.enter_context(patch.dict(assets.ELEVATIONS, {"4": specs[1]}))
+        patches.enter_context(patch.object(assets, "urlopen", side_effect=AssertionError("unexpected network")))
         for name, data in self.payloads.items():
             (self.maps / name).write_bytes(data)
         # A pure synthetic geometric state; no astronomy model or renderer runs.
@@ -54,7 +57,7 @@ class ApiTests(unittest.TestCase):
 
     def render(self, **options):
         options.setdefault("log", None)
-        return api.render_state(self.state, output=self.output, assets_dir=self.maps, **options)
+        return api.render_state(self.state, backend="blender", output=self.output, assets_dir=self.maps, **options)
 
     def finish(self, command, **kwargs):
         target = Path(command[command.index("--output") + 1])
@@ -133,7 +136,7 @@ class ApiTests(unittest.TestCase):
         with patch.object(api, "calculate_state", return_value=self.state) as calculate:
             with patch.object(api, "resolve_blender", return_value="/local/blender"):
                 with patch.object(api, "_run_blender", side_effect=self.finish):
-                    result = api.render_moon(date=instant, output=self.output, assets_dir=self.maps)
+                    result = api.render_moon(date=instant, backend="blender", output=self.output, assets_dir=self.maps)
         calculate.assert_called_once_with(date=instant)
         self.assertEqual(result.state, self.state)
 
@@ -158,7 +161,7 @@ class ApiTests(unittest.TestCase):
             with self.subTest(log=log), patch.object(sys, "stderr", captured):
                 with patch.object(api, "resolve_blender", return_value="/local/blender"):
                     with patch.object(api, "_run_blender", side_effect=self.finish):
-                        api.render_state(self.state, output=self.output, assets_dir=self.maps, **options)
+                        api.render_state(self.state, backend="blender", output=self.output, assets_dir=self.maps, **options)
             self.assertEqual(bool(captured.getvalue()), log is True)
 
     def test_render_moon_elapsed_time_includes_astronomy_calculation(self):
@@ -184,10 +187,10 @@ class ApiTests(unittest.TestCase):
         with patch.object(api, "default_output_dir", return_value=expected.parent):
             with patch.object(api, "resolve_blender", return_value="/local/blender"):
                 with patch.object(api, "_run_blender", side_effect=self.finish):
-                    first = api.render_state(self.state, assets_dir=self.maps)
+                    first = api.render_state(self.state, backend="blender", assets_dir=self.maps)
                     first.image_path.write_bytes(b"old image")
                     first.state_path.write_text("old state")
-                    second = api.render_state(self.state, assets_dir=self.maps)
+                    second = api.render_state(self.state, backend="blender", assets_dir=self.maps)
         self.assertEqual(second.image_path, expected)
         self.assertEqual(expected.read_bytes(), png(512))
         self.assertEqual(json.loads(second.state_path.read_text()), self.state)
@@ -343,7 +346,7 @@ class ApiTests(unittest.TestCase):
         with patch.object(api, "_run_blender") as run:
             with patch.object(api, "resolve_blender", return_value="/local/blender"):
                 with self.assertRaisesRegex(FileNotFoundError, "setup-assets"):
-                    api.render_state(self.state, output=self.output, assets_dir=self.root / "missing", offline=True)
+                    api.render_state(self.state, backend="blender", output=self.output, assets_dir=self.root / "missing", offline=True)
             with patch.object(api, "resolve_blender", return_value=None):
                 with self.assertRaisesRegex(api.RenderError, "Blender executable not found"):
                     self.render()
@@ -367,6 +370,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(command[command.index("--width") + 1], "640")
         self.assertEqual(command[command.index("--map-size") + 1], "8k")
         self.assertEqual(result.map_size, "8k")
+        self.assertEqual(result.backend, "blender")
 
     def test_render_downloads_missing_maps_and_reuses_cache_without_network(self):
         def response(request, timeout):
@@ -384,13 +388,13 @@ class ApiTests(unittest.TestCase):
                 with patch.object(api, "resolve_blender", return_value="/local/blender"):
                     with patch.object(api, "_run_blender", side_effect=self.finish):
                         with patch.object(assets, "urlopen", side_effect=response) as fetch:
-                            api.render_state(self.state, output=self.output)
+                            api.render_state(self.state, backend="blender", output=self.output)
                         self.assertEqual(fetch.call_count, 2)
                         (directory / MAP_NAMES[0]).unlink()
                         with patch.object(assets, "urlopen", side_effect=response) as fetch:
-                            api.render_state(self.state, output=self.output)
+                            api.render_state(self.state, backend="blender", output=self.output)
                         self.assertEqual(fetch.call_count, 1)
-                        api.render_state(self.state, output=self.output)
+                        api.render_state(self.state, backend="blender", output=self.output)
         for name, data in self.payloads.items():
             self.assertEqual((directory / name).read_bytes(), data)
 
@@ -435,9 +439,9 @@ class ApiTests(unittest.TestCase):
                     with patch.object(api, "_run_blender", side_effect=render):
                         if fail:
                             with self.assertRaises(api.RenderError):
-                                api.render_state(self.state, output=self.output, temporary_maps=True)
+                                api.render_state(self.state, backend="blender", output=self.output, temporary_maps=True)
                         else:
-                            api.render_state(self.state, output=self.output, temporary_maps=True)
+                            api.render_state(self.state, backend="blender", output=self.output, temporary_maps=True)
             self.assertEqual(len(locations), 1)
             self.assertFalse(locations[0].exists())
             self.assertTrue(all((self.maps / name).exists() for name in MAP_NAMES))
@@ -449,7 +453,7 @@ class ApiTests(unittest.TestCase):
             with patch.object(api, "resolve_blender", return_value=None):
                 with patch.object(api, "setup_assets") as setup:
                     with self.assertRaises(api.RenderError):
-                        api.render_state(self.state, output=self.output, temporary_maps=temporary_maps)
+                        api.render_state(self.state, backend="blender", output=self.output, temporary_maps=temporary_maps)
             setup.assert_not_called()
 
 

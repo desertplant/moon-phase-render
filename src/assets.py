@@ -80,6 +80,7 @@ PROFILES = {
     "full": MapProfile("full", COLOR_FULL, HEIGHT_64, "64"),
 }
 DEFAULT_MAP_SIZE = "2k"
+BUNDLED_DIR = Path(__file__).resolve().with_name("data")
 DEFAULT_ELEVATION_SIZE = "auto"
 MAP_NAMES = tuple(asset.name for asset in PROFILES[DEFAULT_MAP_SIZE].assets)
 DISK_RESERVE = 16 * 1024**2
@@ -129,10 +130,18 @@ def default_cache_dir():
     return base / "moon-phase-render" / "maps"
 
 
+def _configured_dir(assets_dir):
+    return assets_dir if assets_dir is not None else os.environ.get(ASSET_ENV) or read_settings().get("assets_dir")
+
+
 def asset_directory(assets_dir=None):
-    """Resolve the same explicit/env/cache choice for setup and rendering."""
-    configured = assets_dir if assets_dir is not None else os.environ.get(ASSET_ENV) or read_settings().get("assets_dir")
-    return Path(configured if configured else default_cache_dir()).expanduser().resolve()
+    """Resolve the writable cache, never the default package resources."""
+    return Path(_configured_dir(assets_dir) or default_cache_dir()).expanduser().resolve()
+
+
+def use_bundled_maps(assets_dir, profile):
+    """The compressed 2K pair is read-only. Explicit map locations still win."""
+    return profile.assets == (COLOR_2K, HEIGHT_4) and _configured_dir(assets_dir) is None
 
 
 def default_output_dir():
@@ -179,7 +188,7 @@ def _download(asset, directory, log):
         ) as handle:
             temporary = Path(handle.name)
             request = Request(asset.url, headers={
-                "User-Agent": "moon-phase-render/0.3.1", "Accept-Encoding": "identity",
+                "User-Agent": "moon-phase-render/0.4.0", "Accept-Encoding": "identity",
             })
             digest = hashlib.sha256()
             received = 0
@@ -221,6 +230,8 @@ def setup_assets(assets_dir=None, *, map_size=DEFAULT_MAP_SIZE, elevation_size=D
     profile = get_profile(map_size, elevation_size)
     log = resolve_log(log)
     directory = asset_directory(assets_dir)
+    if directory == BUNDLED_DIR:
+        raise ValueError("Cannot download maps into the bundled map directory")
     directory.mkdir(parents=True, exist_ok=True)
     report(log, f"Maps: {directory} (color {map_size}, elevation {profile.elevation_size}, {profile.size / 1024**2:.1f} MiB)")
     pending = [asset for asset in profile.assets
@@ -266,6 +277,8 @@ def clear_assets(assets_dir=None, *, map_size="all", elevation_size=DEFAULT_ELEV
     file if another cached preset still uses it. No directory tree is removed.
     """
     directory = asset_directory(assets_dir)
+    if directory == BUNDLED_DIR:
+        raise ValueError("Cannot clear bundled maps")
     known = _all_assets()
     if map_size is None or map_size == "all":
         selected = set(known)

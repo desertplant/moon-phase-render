@@ -30,26 +30,11 @@ from moon_phase_render.assets import (
 )
 from moon_phase_render.lunar_state import validate_state
 from moon_phase_render.limits import DEFAULT_WIDTH, validate_width
+from moon_phase_render._lighting import (
+    MESH_RINGS, MESH_SEGMENTS, ORTHO_SCALE, RADIUS_KM, WORLD_STRENGTH, sunlight_energy,
+)
 
-RADIUS_KM = 1737.4
-ORTHO_SCALE = 2.1
-MESH_SEGMENTS = 256
-MESH_RINGS = 128
 SAMPLES = 16
-CRESCENT_SUN_ENERGY = 10.0
-FULL_SUN_ENERGY = 3.5
-WORLD_STRENGTH = 0.38
-
-
-def sunlight_energy(illuminated_fraction):
-    """Display tuning: retain crescents and reduce glare on fuller disks.
-
-    This is artistic brightness compensation, not varying physical solar flux.
-    Smoothstep avoids abrupt changes between frames and treats waxing/waning alike.
-    """
-    blend = max(0.0, min(1.0, (illuminated_fraction - 0.2) / 0.8))
-    blend = blend * blend * (3 - 2 * blend)
-    return CRESCENT_SUN_ENERGY + (FULL_SUN_ENERGY - CRESCENT_SUN_ENERGY) * blend
 
 
 def load_map(directory, name, color_space):

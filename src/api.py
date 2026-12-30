@@ -1,6 +1,6 @@
-"""Python rendering API with cached maps. Blender runs in a separate process."""
+"""NumPy and optional Blender rendering from a common lunar state."""
 
-from contextlib import ExitStack
+from contextlib import contextmanager
 from collections import deque
 from copy import deepcopy
 from dataclasses import dataclass, replace
@@ -16,7 +16,7 @@ import zlib
 
 from .assets import (
     DEFAULT_ELEVATION_SIZE, DEFAULT_MAP_SIZE, default_output_dir, get_profile,
-    resolve_assets_dir, setup_assets,
+    BUNDLED_DIR, resolve_assets_dir, setup_assets, use_bundled_maps,
 )
 from .lunar_state import calculate_state, validate_state
 from .limits import DEFAULT_WIDTH, validate_width
@@ -50,7 +50,7 @@ def _blender_environment():
 
 
 class RenderError(RuntimeError):
-    """Blender failed or did not produce the requested PNG."""
+    """The selected renderer failed or produced an invalid image."""
 
 
 @dataclass(frozen=True)
@@ -63,6 +63,7 @@ class RenderResult:
     elapsed_seconds: float
     map_size: str = DEFAULT_MAP_SIZE
     elevation_size: str = "auto"
+    backend: str = "numpy"
 
 
 def write_state(path, state):
@@ -97,7 +98,7 @@ def _check_png(path, width):
         with path.open("rb") as handle:
             _validate_png_stream(handle, width)
     except (OSError, ValueError, zlib.error) as exc:
-        raise RenderError("Blender did not write a complete square 8-bit RGBA PNG") from exc
+        raise RenderError("Renderer did not write a complete square 8-bit RGBA PNG") from exc
 
 
 def _validate_png_stream(handle, width):
@@ -205,15 +206,114 @@ def _run_blender(command, *, log, env):
             raise subprocess.CalledProcessError(returncode, command, output="".join(tail)[-3000:])
 
 
+def select_backend(backend, blender, threads):
+    """Keep calls explicitly specifying a Blender executable or threads working."""
+    blender_options = blender is not None or threads is not None
+    if backend is None:
+        return "blender" if blender_options else "numpy"
+    if backend not in ("numpy", "blender"):
+        raise ValueError("backend must be 'numpy' or 'blender'")
+    if backend == "numpy" and blender_options:
+        raise ValueError("blender and threads are only supported by the Blender backend")
+    return backend
+
+
+def _validate_options(width, transparent_background, temporary_maps, offline, assets_dir):
+    validate_width(width)
+    for name, value in (("transparent_background", transparent_background),
+                        ("temporary_maps", temporary_maps), ("offline", offline)):
+        if not isinstance(value, bool):
+            raise ValueError(f"{name} must be a bool")
+    if offline and temporary_maps:
+        raise ValueError("offline cannot be combined with temporary_maps")
+    if temporary_maps and assets_dir is not None:
+        raise ValueError("temporary_maps cannot be combined with assets_dir")
+
+
+@contextmanager
+def _render_maps(profile, assets_dir, temporary_maps, offline, log):
+    """Keep temporary downloads alive until the selected renderer is finished."""
+    options = dict(map_size=profile.name, elevation_size=profile.elevation_size)
+    if temporary_maps:
+        report(log, "Using temporary maps; they will be removed after this attempt")
+        try:
+            with tempfile.TemporaryDirectory(prefix="moon-phase-render-maps-") as directory:
+                yield setup_assets(directory, **options, log=log)
+        finally:
+            report(log, "Temporary map cleanup finished")
+    elif use_bundled_maps(assets_dir, profile):
+        report(log, "Using bundled 2k maps (no download)")
+        yield resolve_assets_dir(BUNDLED_DIR, **options)
+    elif offline:
+        report(log, "Offline: checking local maps (no downloads)")
+        directory = resolve_assets_dir(assets_dir, **options)
+        report(log, f"Local maps ready: {directory}")
+        yield directory
+    else:
+        yield setup_assets(assets_dir, **options, log=log)
+
+
+def _numpy_image(state, width, directory, profile, transparent, log):
+    # Blender loads this package using its own Python; keep Pillow out of that path.
+    try:
+        from PIL import Image
+        from . import _numpy
+    except ImportError as exc:
+        raise RenderError("The NumPy backend requires numpy and Pillow. Reinstall moon-phase-render.") from exc
+    with Activity(log, f"NumPy: rendering {width} x {width} pixels"):
+        try:
+            return _numpy.render(state, width, directory / profile.color.name,
+                                 directory / profile.elevation.name, transparent)
+        except (OSError, ValueError, Image.DecompressionBombError) as exc:
+            raise RenderError(f"NumPy render failed: {exc}") from exc
+        except MemoryError as exc:
+            raise RenderError("Not enough memory. Try a smaller width or map size.") from exc
+
+
+def render_image(date=None, *, state=None, width=DEFAULT_WIDTH, assets_dir=None,
+                 map_size=DEFAULT_MAP_SIZE, elevation_size=DEFAULT_ELEVATION_SIZE,
+                 temporary_maps=False, offline=False, transparent_background=True, log=True):
+    """Return a NumPy-rendered RGBA Pillow image without writing a PNG or JSON file.
+
+    Supply a date (default: now) or a state returned by calculate_state, not both.
+    Map selection and caching work just as in render_moon.
+    """
+    if date is not None and state is not None:
+        raise ValueError("Pass either date or state, not both")
+    log = resolve_log(log)
+    _validate_options(width, transparent_background, temporary_maps, offline, assets_dir)
+    profile = get_profile(map_size, elevation_size)
+    state = calculate_state(date=date) if state is None else deepcopy(validate_state(state))
+    with _render_maps(profile, assets_dir, temporary_maps, offline, log) as directory:
+        return _numpy_image(state, width, directory, profile, transparent_background, log)
+
+
+def _blender_png(executable, threads, state_path, width, output, directory, profile, transparent, log):
+    command = [executable, "-b", "--factory-startup", "--python-exit-code", "1"]
+    if threads is not None:
+        command += ["-t", str(threads)]
+    command += ["-P", str(RENDER_SCRIPT), "--", "--state", str(state_path),
+                "--width", str(width), "--output", str(output),
+                "--assets-dir", str(directory), "--map-size", profile.name,
+                "--elevation-size", profile.elevation_size,
+                "--transparent-background", str(transparent).lower()]
+    report(log, f"Starting Blender: {executable} (CPU threads: {threads or 'automatic'})")
+    try:
+        _run_blender(command, log=log, env=_blender_environment())
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stdout or "")[-3000:].strip()
+        raise RenderError(f"Blender exited with code {exc.returncode}" +
+                          (f":\n{detail}" if detail else "")) from exc
+
+
 def render_moon(date=None, *, width=DEFAULT_WIDTH, output=None, state_output=None,
-                assets_dir=None, map_size=DEFAULT_MAP_SIZE, elevation_size=DEFAULT_ELEVATION_SIZE, temporary_maps=False,
-                offline=False, blender=None, threads=None,
+                assets_dir=None, map_size=DEFAULT_MAP_SIZE, elevation_size=DEFAULT_ELEVATION_SIZE,
+                temporary_maps=False, offline=False, backend=None, blender=None, threads=None,
                 transparent_background=True, log=True):
     """Calculate an instant (None = now) and render it; see render_state for options.
 
     date accepts an aware datetime, ISO date (noon UTC), or ISO timestamp with
-    seconds (UTC if no timezone is given).
-    No Blender, NumPy or astronomy package is imported until needed.
+    seconds (UTC if no timezone is given). The default renderer is NumPy.
     """
     start = time.monotonic()
     log = resolve_log(log)
@@ -222,50 +322,38 @@ def render_moon(date=None, *, width=DEFAULT_WIDTH, output=None, state_output=Non
     result = render_state(state, width=width, output=output,
                           state_output=state_output, assets_dir=assets_dir,
                           map_size=map_size, elevation_size=elevation_size, temporary_maps=temporary_maps,
-                          offline=offline, blender=blender, threads=threads,
+                          offline=offline, backend=backend, blender=blender, threads=threads,
                           transparent_background=transparent_background, log=log)
     return replace(result, elapsed_seconds=time.monotonic() - start)
 
 
 def render_state(state, *, width=DEFAULT_WIDTH, output=None, state_output=None,
-                 assets_dir=None, map_size=DEFAULT_MAP_SIZE, elevation_size=DEFAULT_ELEVATION_SIZE, temporary_maps=False,
-                 offline=False, blender=None, threads=None,
+                 assets_dir=None, map_size=DEFAULT_MAP_SIZE, elevation_size=DEFAULT_ELEVATION_SIZE,
+                 temporary_maps=False, offline=False, backend=None, blender=None, threads=None,
                  transparent_background=True, log=True):
-    """Render a validated saved state and return a RenderResult.
+    """Render a validated saved state to a PNG and JSON sidecar.
 
-    width sets both dimensions (4–65536, subject to available memory). output defaults to a deterministic
-    dated name in renders/; repeated renders replace it. state_output defaults
-    to the PNG path with a .json suffix. assets_dir selects the map cache.
-    Missing or invalid maps are downloaded; verified files are reused.
-    offline=True uses local files only and fails if any are missing.
-    map_size selects source detail independently of width. temporary_maps=True
-    downloads into a private directory and removes it after the attempt.
-    log=True (default) reports progress on stderr; pass a text stream to redirect
-    it or log=None/False for silence. Long operations report elapsed time every
-    five seconds without output. Errors raise ValueError, OSError, AssetDownloadError or RenderError. A failed render
-    retains its state JSON and preserves an existing target image.
+    NumPy is the default. Choose backend="blender" for Blender Cycles. An
+    explicit blender path or threads argument also selects Blender when backend
+    is omitted; saved Blender settings do not change the default.
 
-    The fitted orthographic view preserves libration/roll and a constant image
-    diameter. Earth distance is saved but does not yet affect projection/size.
+    width sets both dimensions (4–65536, subject to available memory). output
+    defaults to a dated name in renders/. state_output defaults to the PNG path
+    with a .json suffix. Default 2k maps are bundled; explicit map directories
+    and other profiles use the cache. offline=True forbids downloads;
+    temporary_maps=True downloads into a temporary directory instead.
+    Progress goes to stderr; pass a text stream to redirect it or None/False
+    to silence it. A failed render retains its state JSON and preserves an
+    existing target image.
     """
     start = time.monotonic()
     log = resolve_log(log)
+    backend = select_backend(backend, blender, threads)
     profile = get_profile(map_size, elevation_size)
-    elevation_size = profile.elevation_size
-    if not isinstance(temporary_maps, bool):
-        raise ValueError("temporary_maps must be a bool")
-    if not isinstance(offline, bool):
-        raise ValueError("offline must be a bool")
-    if offline and temporary_maps:
-        raise ValueError("offline cannot be combined with temporary_maps")
-    if temporary_maps and assets_dir is not None:
-        raise ValueError("temporary_maps cannot be combined with assets_dir")
-    state = deepcopy(validate_state(state))
-    validate_width(width)
+    _validate_options(width, transparent_background, temporary_maps, offline, assets_dir)
     if threads is not None:
         _integer(threads, "threads", 1)
-    if not isinstance(transparent_background, bool):
-        raise ValueError("transparent_background must be a bool")
+    state = deepcopy(validate_state(state))
     stamp = state["timestamp_utc"].replace("-", "").replace(":", "").replace(".", "")
     output = Path(output if output is not None else default_output_dir() / f"moon-{stamp}-{width}.png")
     output = output.expanduser().resolve()
@@ -275,52 +363,33 @@ def render_state(state, *, width=DEFAULT_WIDTH, output=None, state_output=None,
     state_path = state_path.expanduser().resolve()
     if state_path == output:
         raise ValueError("State JSON and PNG must have different paths")
-    report(log, f"Render: {state['timestamp_utc']}, {width} x {width} pixels, color {map_size}, elevation {elevation_size}")
-    report(log, "Locating Blender executable")
-    executable = resolve_blender(blender)
-    if executable is None:
-        raise RenderError(f"Blender executable not found: {blender or 'blender'}. Use --blender or config --blender to select it.")
-    with ExitStack() as resources:
-        if temporary_maps:
-            report(log, "Using temporary maps; they will be removed after this attempt")
-            # Registered first so the message follows map-directory cleanup.
-            resources.callback(report, log, "Temporary map cleanup finished")
-        if temporary_maps:
-            # This explicit one-off mode owns its downloads. It never removes an
-            # existing cache or caller-provided map, and also cleans up on failure.
-            map_workspace = resources.enter_context(tempfile.TemporaryDirectory(prefix="moon-phase-render-maps-"))
-            assets = setup_assets(map_workspace, map_size=map_size, elevation_size=elevation_size, log=log)
-        elif offline:
-            report(log, "Offline: checking local maps (no downloads or checksum verification)")
-            assets = resolve_assets_dir(assets_dir, map_size=map_size, elevation_size=elevation_size)
-            report(log, f"Local maps ready: {assets}")
-        else:
-            assets = setup_assets(assets_dir, map_size=map_size, elevation_size=elevation_size, log=log)
+    report(log, f"Render: {state['timestamp_utc']}, {width} x {width} pixels, color {map_size}, "
+                f"elevation {profile.elevation_size}, backend {backend}")
+    executable = None
+    if backend == "blender":
+        report(log, "Locating Blender executable")
+        executable = resolve_blender(blender)
+        if executable is None:
+            raise RenderError(f"Blender executable not found: {blender or 'blender'}. "
+                              "Use --blender PATH or --backend numpy.")
+
+    with _render_maps(profile, assets_dir, temporary_maps, offline, log) as directory:
         write_state(state_path, state)
         report(log, f"State: {state_path}")
         output.parent.mkdir(parents=True, exist_ok=True)
-        # A fresh staging path prevents accepting a stale image after child success.
-        # Rename only after validation; interrupted/failed renders preserve the target.
+        # Both backends stage and validate the PNG before replacing an older image.
         with tempfile.TemporaryDirectory(prefix=".moon-phase-render-", dir=output.parent) as work:
             staged = Path(work) / "moon.png"
-            command = [executable, "-b", "--factory-startup", "--python-exit-code", "1"]
-            if threads is not None:
-                command += ["-t", str(threads)]
-            command += ["-P", str(RENDER_SCRIPT), "--", "--state", str(state_path),
-                        "--width", str(width), "--output", str(staged),
-                        "--assets-dir", str(assets), "--map-size", map_size, "--elevation-size", elevation_size, "--transparent-background",
-                        str(transparent_background).lower()]
-            environment = _blender_environment()
-            report(log, f"Starting Blender: {executable} (CPU threads: {threads or 'automatic'})")
-            try:
-                _run_blender(command, log=log, env=environment)
-            except subprocess.CalledProcessError as exc:
-                detail = (exc.stdout or "")[-3000:].strip()
-                raise RenderError(f"Blender exited with code {exc.returncode}" +
-                                  (f":\n{detail}" if detail else "")) from exc
+            if executable is not None:
+                _blender_png(executable, threads, state_path, width, staged, directory, profile,
+                             transparent_background, log)
+            else:
+                with _numpy_image(state, width, directory, profile, transparent_background, log) as image:
+                    image.save(staged, format="PNG")
             with Activity(log, "Validating PNG and saving image"):
                 _check_png(staged, width)
                 staged.replace(output)
-    result = RenderResult(output, state_path, state, time.monotonic() - start, map_size, profile.elevation_size)
+    result = RenderResult(output, state_path, state, time.monotonic() - start,
+                          map_size, profile.elevation_size, backend)
     report(log, f"Image ready: {output} ({result.elapsed_seconds:.2f}s total)")
     return result

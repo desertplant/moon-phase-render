@@ -69,6 +69,7 @@ class TimestampTests(unittest.TestCase):
     def test_fractional_seconds_survive_normalization(self):
         result = lunar.parse_timestamp("2023-01-28T01:00:00.123456+01:00")
         self.assertEqual(result, datetime(2023, 1, 28, microsecond=123456, tzinfo=timezone.utc))
+        self.assertEqual(lunar.parse_timestamp("2023-01-28T00:00:00.1Z").microsecond, 100000)
 
     def test_date_only_uses_noon_utc(self):
         for value in ("2024-02-13", "2024-02-29", "0001-01-01", "9999-12-31"):

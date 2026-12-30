@@ -50,7 +50,7 @@ class MainTests(unittest.TestCase):
         render.assert_called_once_with(
             date=None, width=512, output=None, state_output=None, assets_dir=None,
             map_size="2k", elevation_size="auto", temporary_maps=False,
-            offline=False, blender=None, threads=None, transparent_background=True, log=self.stderr,
+            offline=False, backend="numpy", blender=None, threads=None, transparent_background=True, log=self.stderr,
         )
         self.assertEqual(self.stdout.getvalue(), "")
         self.assertIn(f"Image: {result.image_path}", self.stderr.getvalue())
@@ -72,9 +72,18 @@ class MainTests(unittest.TestCase):
         self.assertEqual(options["output"], result.image_path)
         self.assertEqual(options["state_output"], result.state_path)
         self.assertEqual(options["blender"], "/path with spaces/blender")
+        self.assertEqual(options["backend"], "blender")
+
+    def test_explicit_backend(self):
+        result = RenderResult(self.root / "moon.png", self.root / "moon.json", self.state, 1)
+        for backend in ("numpy", "blender"):
+            with self.subTest(backend=backend), patch.object(cli, "render_moon", return_value=result) as render:
+                self.assertEqual(self.invoke(["--backend", backend]), 0)
+                self.assertEqual(render.call_args.kwargs["backend"], backend)
 
     def test_invalid_arguments_never_start_rendering(self):
-        for args in (["--width", "3"], ["--threads", "0"],
+        for args in (["--width", "3"], ["--threads", "0"], ["--backend", "other"],
+                     ["--backend", "numpy", "--blender", "blender"], ["--backend", "numpy", "--threads", "1"],
                      ["--transparent-background", "yes"], ["--state-only", "--output", "x.png"],
                      ["--offline", "--temporary-maps"]):
             with self.subTest(args=args), patch.object(cli, "render_moon") as render:

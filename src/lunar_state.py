@@ -38,6 +38,9 @@ def parse_timestamp(date=None):
         # datetime accepts an out-of-range offset minute by normalizing it.
         if date[-1] != "Z" and (int(date[-5:-3]) > 23 or int(date[-2:]) > 59):
             raise ValueError("Invalid UTC offset")
+        # Python 3.10's fromisoformat only accepts three or six fractional digits.
+        if "." in date:
+            date = re.sub(r"\.([0-9]+)", lambda m: "." + m[1].ljust(6, "0"), date)
         date = datetime.fromisoformat(date.replace("Z", "+00:00"))
     if not isinstance(date, datetime) or date.tzinfo is None or date.utcoffset() is None:
         raise ValueError("date must be an ISO date, ISO timestamp or timezone-aware datetime")

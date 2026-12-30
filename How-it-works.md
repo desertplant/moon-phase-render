@@ -122,6 +122,29 @@ The scene uses one lunar radius as its unit of length. For elevation `h`, the di
 r = 1 + h / 1737.4
 ```
 
+### NumPy and Pillow (default)
+
+We compute the visible hemisphere directly in horizontal strips. For a point
+`(x, y)` on the image plane, its depth is `sqrt(max(0, r² − x² − y²))`.
+A first pass on the unit sphere looks up broad relief from a 256 × 128
+average of the height map. A second intersection uses that radius to refine
+the position and silhouette. The camera basis transforms the result into
+Moon-fixed coordinates. Pillow counts rows from the top, so its vertical
+texture coordinate is `1/2 − φ/π`.
+
+We interpolate the color and elevation maps and estimate the east and north
+slopes of the terrain from nearby heights. These slopes tilt the local normal
+used for diffuse lighting. Near the terminator we check six distances toward
+the Sun, from 15 to 180 km, against the coarse relief and lunar curvature.
+This approximates cast shadows rather than tracing a mesh. Fine features at
+the limb or in grazing light can differ from Cycles.
+
+Pillow decodes the color map into 8-bit RGB, even for the 16-bit TIFFs.
+The elevations remain floating point. We shade in linear light, convert back
+to sRGB and apply a narrow filter with premultiplied alpha to smooth the edge.
+
+### Blender Cycles (optional)
+
 We build a 256-segment, 128-ring sphere and move its vertices radially using averaged elevation samples. Bilinear interpolation blends neighboring map pixels, and a nine-sample average keeps this relatively coarse mesh focused on broad relief. The averaging offsets cover the same angular distance at every elevation-map resolution.
 
 Finer detail comes from **bump mapping**: we use elevation changes to adjust the normals used for lighting between vertices. A small crater can therefore catch light without requiring a vertex at every map pixel. Only displaced geometry changes the silhouette or casts terrain shadows; bump normals affect shading.
@@ -132,7 +155,7 @@ Map resolution, mesh resolution and image resolution control different things. L
 
 We render a square, orthographic view with a scale of 2.1 lunar radii across. The reference sphere has diameter 2, so the disk occupies about `2 / 2.1 = 95.2%` of the image width. Parallel camera rays keep that framing constant at every Earth distance. This omits the small perspective differences a real observer at Earth's center would see.
 
-For sunlight, we use a directional source with an angular diameter of 0.53°. Rays travel along `−s`, toward the Moon. The source's finite angular width softens terrain shadows. We render on the CPU using Cycles with 16 samples and no denoising.
+In Blender, we use a directional source with an angular diameter of 0.53°. Rays travel along `−s`, toward the Moon. The source's finite angular width softens terrain shadows. We render on the CPU using Cycles with 16 samples and no denoising.
 
 A weak, uniform environment light keeps the unlit terrain visible. Its strength stays at 0.38 across phases. It is an artistic fill; it does not calculate reflected light from Earth.
 
@@ -144,9 +167,9 @@ s = t²(3 − 2t)
 sunlight strength = 10.0 + (3.5 − 10.0)s
 ```
 
-The smoothstep curve avoids abrupt changes between frames and gives waxing and waning phases the same brightness adjustment at equal illumination. We apply Blender's Standard display transform and save an 8-bit RGBA PNG. These brightness choices are intended for readable images; they are not calibrated lunar photometry or changes in the physical solar flux.
+The smoothstep curve avoids abrupt changes between frames and gives waxing and waning phases the same brightness adjustment at equal illumination. Blender uses its Standard display transform. Both backends save an 8-bit RGBA PNG. These brightness choices are intended for readable images; they are not calibrated lunar photometry or changes in the physical solar flux.
 
-The lunar disk stays opaque, including its night side. With transparency enabled, only the surrounding space is transparent. With transparency disabled, camera rays see black while the same environment light continues illuminating the terrain.
+The lunar disk stays opaque, including its night side. With transparency enabled, only the surrounding space is transparent. With transparency disabled, NumPy composites the image over black, while Blender sets the background to black for camera rays only.
 
 ## Accuracy and scope
 

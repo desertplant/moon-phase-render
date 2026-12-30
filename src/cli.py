@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 from . import __version__
-from .api import render_moon, write_state
+from .api import render_moon, select_backend, write_state
 from .assets import (
     DEFAULT_ELEVATION_SIZE, DEFAULT_MAP_SIZE, ELEVATIONS, PROFILES,
     asset_directory, cache_info, clear_assets, setup_assets,
@@ -59,7 +59,7 @@ def _setup_parser():
 
 def _render_parser():
     parser = argparse.ArgumentParser(
-        prog="moon-phase-render", description="Render a fitted Moon image with local Blender; download missing maps and reuse cached files.",
+        prog="moon-phase-render", description="Render the Moon locally with NumPy and bundled 2k maps, or optionally Blender.",
         epilog="Commands: setup-assets downloads maps; assets-info shows cache usage; clear-assets removes maps; config remembers locations.",
     )
     parser.add_argument("--version", action="version", version=f"moon-phase-render {__version__}")
@@ -76,8 +76,10 @@ def _render_parser():
                          help="download maps for this image, then remove them; leave the persistent cache untouched")
     parser.add_argument("--offline", action="store_true",
                         help="use local maps only; fail if missing; cannot be combined with --temporary-maps")
-    parser.add_argument("--blender", help="Blender executable or path; default: configured or detected")
-    parser.add_argument("--threads", type=positive_int, help="maximum Blender CPU threads")
+    parser.add_argument("--backend", type=str.lower, choices=("numpy", "blender"),
+                        help="image renderer (default: numpy; blender requires Blender 5.x)")
+    parser.add_argument("--blender", help="Blender executable or path; implies --backend blender")
+    parser.add_argument("--threads", type=positive_int, help="maximum Blender CPU threads; implies --backend blender")
     parser.add_argument("--state-only", action="store_true", help="print the astronomical state as JSON without rendering")
     parser.add_argument("--state-output", type=Path, help="JSON path; default: beside the rendered PNG")
     parser.add_argument("--quiet", action="store_true", help="hide progress and completion messages; errors are still shown")
@@ -132,6 +134,7 @@ def main(argv=None):
         try:
             if command == "assets-info":
                 info = cache_info(args.assets_dir)
+                print("The bundled 2k maps are separate from this writable cache.")
                 print(f"Maps: {info['directory']}\nCached: {info['cached_bytes'] / 1024**2:.1f} MiB"
                       f"\nPartial downloads: {info['partial_bytes'] / 1024**2:.1f} MiB")
                 for name, profile in info["profiles"].items():
@@ -163,10 +166,14 @@ def main(argv=None):
             # Keep JSON alone on stdout so this mode can be piped into other apps.
             print(json.dumps(state, indent=2, allow_nan=False))
             return 0
+        try:
+            backend = select_backend(args.backend, args.blender, args.threads)
+        except ValueError as exc:
+            parser.error(str(exc))
         result = render_moon(
             date=args.date, width=args.width, output=args.output, state_output=args.state_output,
             assets_dir=args.assets_dir, map_size=args.map_size, elevation_size=args.elevation_size, temporary_maps=args.temporary_maps,
-            offline=args.offline, blender=args.blender, threads=args.threads,
+            offline=args.offline, backend=backend, blender=args.blender, threads=args.threads,
             transparent_background=args.transparent_background == "true", log=None if args.quiet else sys.stderr,
         )
         if not args.quiet:

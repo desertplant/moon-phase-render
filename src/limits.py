@@ -1,4 +1,4 @@
-"""Output dimensions supported by Blender 5.x, independent of map resolution."""
+"""Shared output dimensions, independent of backend and map resolution."""
 
 MIN_WIDTH = 4
 MAX_WIDTH = 65536
