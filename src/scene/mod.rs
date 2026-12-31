@@ -194,7 +194,7 @@ pub fn render(cfg: &Design, state: &State, maps: &Maps) -> Result<Vec<u8>> {
     }
     let disk = maps.render_rgba(state, side, true)?;
     let [x, y] = center.map(|v| (v - side as f64 / 2.).floor() as i32);
-    for (i, src) in disk.chunks_exact(4).enumerate() {
+    for (i, src) in disk.as_chunks::<4>().0.iter().enumerate() {
         let Some(p) = out.pixel(x + (i % side) as i32, y + (i / side) as i32) else {
             continue;
         };
