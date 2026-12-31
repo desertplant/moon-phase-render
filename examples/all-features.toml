@@ -1,0 +1,18 @@
+# A live Berlin sky with all chart overlays. Pass --date for a fixed preview.
+[scene]
+width = 1920
+height = 1080
+location = [52.52, 13.405]
+offline = false
+
+[sky]
+style = "constellations"
+
+[constellations]
+highlight = false
+
+[features]
+enabled = false
+
+[caption]
+mode = "details"

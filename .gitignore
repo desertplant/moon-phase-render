@@ -48,3 +48,8 @@ Desktop.ini
 
 # Rust builds
 /target/
+/packages/
+
+# Maturin editable builds
+/python/moon_phase_render/_native*.so
+/python/moon_phase_render/_native*.pyd

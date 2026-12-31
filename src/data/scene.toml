@@ -1,0 +1,71 @@
+# Moon Phase Render • wallpaper defaults. Copy and edit any subset.
+# CLI flags override this file. Colors are sRGB #RRGGBB. Sizes are pixels.
+[scene]
+width = 3200                    # 160–8192 per dimension
+height = 2000
+date = ""                       # live; or "2026-12-27T15:46:00Z"
+location = []                   # geocentric; or [52.52, 13.405] for local up
+offline = false                 # true forbids downloads
+font = ""                       # optional TTF path relative to this file
+stroke = "#020409"
+stroke_width = 1
+
+[moon]
+diameter = 0.54                 # fraction of shorter side (0.01–1)
+x = 0.5                         # center in canvas fractions, measured from left/top
+y = 0.5
+brightness = 1.0
+tint = "#ffffff"                # multiply each channel
+map_size = "8k"                 # 2k (bundled), 4k, 8k, 16k, full
+elevation_size = "auto"         # auto, 4, 16, 64 (as strings)
+
+[sky]
+style = "constellations"        # constellations, labeled, stars, random, black
+background = "auto"             # auto = #020409 for charts, #000000 otherwise
+field_of_view = 90.0            # vertical degrees, 10–170
+
+[stars]
+brightness = 1.0
+size = 1.0
+color = "auto"                  # auto uses measured stellar color
+glow = 0.045
+magnitude_limit = 6.5           # smaller numbers keep only brighter stars
+seed = 25                       # random sky only
+density = 0.001                 # random stars per pixel
+blur = 0.45                     # random field blur radius
+
+[constellations]
+highlight = false               # accent the Moon's constellation and show a key
+line_color = "#32465e"
+labeled_color = "#628bb3"
+highlight_color = "#eeb564"
+line_width = 1.0                # multiplier; 0 hides lines
+label_color = "#adc9e4"
+label_size = 0                  # 0 = automatic, otherwise pixels
+accent = "#f3c985"
+key_line = "#b68e59"
+key_star = "#ffe4ad"
+
+[caption]
+mode = "phase"                  # phase, details, none
+text = "Phase: {phase} Days: {age}"  # also {date}, {distance}, {constellation}
+color = "#b1ada7"
+details_color = "#bdc8d6"
+size = 0                        # 0 = automatic
+x = -1.0                        # -1 = automatic; 0–1 = right edge
+y = -1.0                        # -1 = automatic; 0–1 = last baseline
+
+[features]
+enabled = false
+ring_color = "#ffdb92"
+text_color = "#ffebbc"
+stroke = "#151520"
+size = 0
+radius = 0.04                   # fraction of Moon radius
+# Replace this list with your own named lunar landmarks (east positive).
+craters = [
+  {name = "Plato", latitude = 51.62, longitude = -9.38},
+  {name = "Copernicus", latitude = 9.62, longitude = -20.08},
+  {name = "Tycho", latitude = -43.30, longitude = -11.22},
+  {name = "Theophilus", latitude = -11.45, longitude = 26.28},
+]

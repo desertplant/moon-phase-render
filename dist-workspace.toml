@@ -1,0 +1,26 @@
+[workspace]
+members = ["cargo:."]
+
+[dist]
+cargo-dist-version = "0.34.0"
+ci = "github"
+hosting = "github"
+installers = ["shell", "powershell"]
+install-path = "~/.local/bin"
+install-updater = false
+unix-archive = ".tar.gz"
+source-tarball = false
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+
+# Ship the data credits instead of two README files that differ only by case.
+auto-includes = false
+include = ["LICENSE", "src/data/README.md", "src/data/font.LICENSE", "src/data/sky.LICENSE"]
+
+[dist.dependencies.apt]
+libclang-dev = "*" # bindgen for astronomy-engine-bindings (build only)

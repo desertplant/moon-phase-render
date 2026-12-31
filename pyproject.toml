@@ -1,31 +1,29 @@
 [build-system]
-requires = ["setuptools>=78"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.8,<2"]
+build-backend = "maturin"
 
 [project]
 name = "moon-phase-render"
-version = "0.5.0"
-description = "Render Moon phases for a date and time locally with NumPy and Pillow, or optionally Blender"
-readme = "PyPI.rst"
+dynamic = ["version"]
 requires-python = ">=3.10"
+description = "Render Moon phases and customizable star-chart wallpapers with Rust"
+readme = "Readme.md"
 license = "MIT"
-license-files = ["LICENSE"]
-dependencies = ["astronomy-engine==2.1.19", "numpy>=1.23", "Pillow>=10.1"]
+license-files = ["LICENSE", "src/data/*.LICENSE"]
+
+[project.optional-dependencies]
+images = ["Pillow>=10.1"]
 
 [project.urls]
 Repository = "https://github.com/desertplant/moon-phase-render"
 Issues = "https://github.com/desertplant/moon-phase-render/issues"
 
 [project.scripts]
-moon-phase-render = "moon_phase_render.cli:main"
+moon-phase-render = "moon_phase_render:main"
 
-[project.optional-dependencies]
-dev = ["build>=1.2", "twine>=6"]
-
-[tool.setuptools]
-packages = ["moon_phase_render"]
-package-dir = {"moon_phase_render" = "src"}
-include-package-data = false
-
-[tool.setuptools.package-data]
-moon_phase_render = ["data/*.jpg", "data/*.tif", "data/README.md", "data/maps.json"]
+[tool.maturin]
+features = ["python"]
+python-source = "python"
+module-name = "moon_phase_render._native"
+bindings = "pyo3"
+strip = true

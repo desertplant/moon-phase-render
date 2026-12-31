@@ -19,10 +19,9 @@ degrees in subsolar latitude, 0.003924 degrees in sub-Earth longitude,
 0.004010 degrees in sub-Earth latitude and 0.002291 degrees in axis angle.
 """
 
-import importlib.util
 import unittest
 
-from moon_phase_render.lunar_state import calculate_state, cross, dot
+from moon_phase_render import calculate_state
 
 
 # UTC timestamp, phase %, distance km, subsolar lon/lat degrees,
@@ -46,7 +45,6 @@ def angular_difference(first, second):
     return (first - second + 180) % 360 - 180
 
 
-@unittest.skipUnless(importlib.util.find_spec("astronomy") is not None, "Astronomy Engine is not installed")
 class NasaReferenceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -84,8 +82,10 @@ class NasaReferenceTests(unittest.TestCase):
     def test_waxing_and_waning_screen_sides(self):
         for row, state in self.states:
             with self.subTest(timestamp=row[0]):
-                right = cross(state["camera_up"], state["earth_direction"])
-                side = dot(state["sun_direction"], right)
+                a, b, c = state["camera_up"]
+                x, y, z = state["earth_direction"]
+                right = (b*z - c*y, c*x - a*z, a*y - b*x)
+                side = sum(u*v for u, v in zip(state["sun_direction"], right))
                 self.assertGreater(side if row[8] else -side, 0.0)
 
 
