@@ -1,0 +1,47 @@
+[package]
+name = "moon-phase-render"
+version = "0.6.0"
+edition = "2021"
+license = "MIT"
+description = "Render transparent Moon phases and customizable star-chart wallpapers from NASA lunar maps"
+repository = "https://github.com/desertplant/moon-phase-render"
+readme = "Readme.md"
+keywords = ["moon", "astronomy", "wallpaper", "rendering"]
+categories = ["command-line-utilities", "graphics", "science"]
+include = ["/src/**/*.rs", "/src/data/*", "/examples/*.toml", "/examples/2026-12-27.png", "/LICENSE", "/Readme.md", "/Cargo.lock", "/python/**/*.py", "/pyproject.toml", "/tests/*.py"]
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "moon-phase-render"
+path = "src/main.rs"
+
+[features]
+python = ["dep:pyo3"]
+
+[dependencies]
+ab_glyph = "0.2"
+anyhow = "1"
+astronomy-engine-bindings = "=2.1.19"
+chrono = "0.4"
+clap = { version = "4.5", features = ["derive"] }
+dirs = "6"
+flate2 = "1"
+fs2 = "0.4"
+png = "0.18"
+pyo3 = { version = "0.27", optional = true, features = ["abi3-py310", "extension-module"] }
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+tempfile = "3"
+tiff = "0.11"
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
+toml = "0.9"
+ureq = "3"
+zune-jpeg = "0.5"
+
+[profile.dist]
+inherits = "release"
+lto = "thin"

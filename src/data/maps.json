@@ -1,0 +1,52 @@
+{
+  "base": "https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720",
+  "colors": {
+    "2k": {
+      "name": "lroc_color_2k.jpg",
+      "size": 457942,
+      "sha256": "f7130a1822681fa7512d7dcfd40db8c10b9ba4f06777910348698260ed7a2170",
+      "elevation": "4"
+    },
+    "4k": {
+      "name": "lroc_color_16bit_srgb_4k.tif",
+      "size": 61891324,
+      "sha256": "9731fa8af425b6c2f88f277ecca82bf8c603f3743894f64ed7b25c5bfefa22ff",
+      "elevation": "4"
+    },
+    "8k": {
+      "name": "lroc_color_16bit_srgb_8k.tif",
+      "size": 243289792,
+      "sha256": "db7808e878b6a55eb409bb231eab8deb477f84b5c9d7396d76ff73e5d54992d9",
+      "elevation": "16"
+    },
+    "16k": {
+      "name": "lroc_color_16bit_srgb_16k.tif",
+      "size": 953573340,
+      "sha256": "b98fdc430a210018dbeb0da708af186b8e55bfe70d0275f1e901d92837999746",
+      "elevation": "64"
+    },
+    "full": {
+      "name": "lroc_color_16bit_srgb.tif",
+      "size": 2618490100,
+      "sha256": "4be1ed002f72c2a96ab245af64cf8a84c560d5498a2a7e7e3b568d38e2833752",
+      "elevation": "64"
+    }
+  },
+  "elevations": {
+    "4": {
+      "name": "ldem_4.tif",
+      "size": 4153352,
+      "sha256": "330afa2556a86fd05ac6ba2f912f246600fdade35de2a0d90593d50d07b01b65"
+    },
+    "16": {
+      "name": "ldem_16.tif",
+      "size": 66378634,
+      "sha256": "1ea42bf44f7e9d694f79c3afa7145f97fbf06cc67372067d9fe73dce43bad796"
+    },
+    "64": {
+      "name": "ldem_64.tif",
+      "size": 1061775722,
+      "sha256": "af55ea2ed9173d1744b98ac4205501bd0bb0dcfc6ac49a11473a411dc64afd90"
+    }
+  }
+}

@@ -1,36 +1,72 @@
-name: Tests
-on: [push, pull_request]
+name: Build and test
 
+on: [push, pull_request, workflow_call]
 permissions:
   contents: read
 
 jobs:
-  unit-tests:
+  package:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ['3.10', '3.14']
+        include:
+          - os: ubuntu-22.04
+            platform: linux-x86_64
+          - os: ubuntu-22.04-arm
+            platform: linux-arm64
+          - os: macos-latest
+            platform: macos-arm64
+          - os: macos-15-intel
+            platform: macos-x86_64
+          - os: windows-latest
+            platform: windows-x86_64
+            ext: .exe
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
         with:
-          python-version: ${{ matrix.python }}
-      - run: python -m pip install .
-      - run: python -m unittest discover -s tests -v
-
-  distributions:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
-      - run: python -m pip install '.[dev]'
-      - run: python -m build
-      - run: python -m twine check dist/*
-      - run: python -m pip install --force-reinstall dist/*.whl
-      - run: python -m moon_phase_render --version
-      - run: python -m moon_phase_render --date 2024-02-13 --state-only
-      - run: python -m moon_phase_render --date 2024-02-13 --offline --width 128 --output example.png
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y libclang-dev
+      - if: matrix.platform == 'linux-x86_64'
+        run: |
+          cargo fmt --all --check
+          cargo clippy --locked --all-targets --features python -- -D warnings
+          cargo package --locked --no-verify
+      - if: runner.os == 'Windows'
+        run: echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+      - run: |
+          cargo test --release --locked
+          cargo build --release --locked --bin moon-phase-render
+          python tools/package_binary.py --binary target/release/moon-phase-render${{ matrix.ext }} --platform ${{ matrix.platform }}
+      - uses: PyO3/maturin-action@v1
+        with:
+          manylinux: '2_28'
+          before-script-linux: dnf install -y clang-devel cmake
+          args: --release --locked --out dist --compatibility pypi ${{ matrix.platform == 'linux-x86_64' && '--sdist' || '' }}
+      - run: |
+          python -m pip install --only-binary=:all: --no-index --find-links dist moon-phase-render
+          python -m moon_phase_render --offline --width 64 --output smoke.png
+          python -m pip install twine "Pillow>=10.1"
+          python -m twine check --strict dist/*
+          moon-phase-render --version
+          python -m unittest discover -s tests -v
+        env:
+          MOON_PHASE_RENDER_BINARY: target/release/moon-phase-render${{ matrix.ext }}
+      - uses: actions/upload-artifact@v5
+        with:
+          name: python-${{ matrix.platform }}
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v5
+        with:
+          name: cli-${{ matrix.platform }}
+          path: packages/*
+          if-no-files-found: error

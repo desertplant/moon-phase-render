@@ -1,0 +1,31 @@
+# Warm, off-center chart. All other fields inherit the classic defaults.
+[scene]
+width = 1920
+height = 1080
+stroke = "#100b13"
+
+[moon]
+diameter = 0.62
+x = 0.36
+tint = "#ffdab2"
+
+[sky]
+style = "labeled"
+background = "#100b13"
+field_of_view = 105.0
+
+[stars]
+color = "#ffe4c1"
+glow = 0.075
+
+[constellations]
+labeled_color = "#774a52"
+label_color = "#c29c93"
+line_width = 0.8
+
+[caption]
+text = "{date}    /    {phase}    /    {constellation}"
+color = "#ffcc97"
+size = 24
+x = 0.95
+y = 0.92
