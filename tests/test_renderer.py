@@ -67,7 +67,7 @@ class RendererTests(unittest.TestCase):
         result = moon.render_moon(DATE, location=SITE, width=129, output=self.image,
                                   state_output=custom, offline=True)
         self.assertEqual((result.backend, result.map_size, result.elevation_size), ("rust", "2k", "4"))
-        self.assertEqual(result.state_path.resolve(), custom)
+        self.assertTrue(result.state_path.samefile(custom))
         self.assertEqual(json.loads(custom.read_text()), result.state)
         self.assertFalse(self.image.with_suffix(".json").exists())
         im = moon.render_image(state=result.state, width=129, offline=True)
